@@ -1,0 +1,9 @@
+{
+  "name": "alentours",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/calculs.test.mjs && node tests/page.mjs",
+    "servir": "python3 -m http.server 8123"
+  }
+}

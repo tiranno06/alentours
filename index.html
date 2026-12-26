@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; img-src 'self' data: blob: https://data.geopf.fr https://commons.wikimedia.org https://upload.wikimedia.org; connect-src 'self' https://data.geopf.fr https://geo.api.gouv.fr https://api.met.no https://tabular-api.data.gouv.fr https://fr.wikipedia.org">
+<title>Alentours : que se cache-t-il près d’ici ?</title>
+<meta name="description" content="Châteaux, ruines, grottes et points de vue autour de n’importe quel endroit de France.">
+<meta name="theme-color" content="#0b2b26">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a class="marque" href="#explorer"><img src="icone.svg" alt="" width="30" height="30">Alentours</a>
+  <form id="recherche" role="search">
+    <input id="q" type="search" aria-label="Ville, village ou adresse en France" placeholder="Ville, village ou adresse" autocomplete="off" enterkeyhint="search">
+    <button type="submit">Chercher</button>
+    <button type="button" id="ici">Ma position</button>
+    <ul id="propositions" hidden></ul>
+  </form>
+  <nav aria-label="Onglets">
+    <a href="#explorer">Explorer</a><a href="#commune">Ma commune</a><a href="#ciel">Ciel et nature</a><a href="#temps">Remonter le temps</a>
+  </nav>
+</header>
+<p id="message" role="status"></p>
+<main>
+  <section id="vue-explorer" aria-label="Explorer">
+    <div class="zone-carte">
+      <div id="carte" aria-label="Carte des lieux"></div>
+      <div class="fonds"><button type="button" data-fond="plan">Plan</button><button type="button" data-fond="photo">Vue du ciel</button></div>
+      <button type="button" id="chercher-ici" hidden>Chercher autour d’ici</button>
+    </div>
+    <div class="panneau">
+      <div id="accueil">
+        <h1>Que se cache-t-il près d’ici ?</h1>
+        <p>Écris le nom d’une ville en haut de la page. La carte montre alors les châteaux, les ruines, les grottes et les points de vue des environs.</p>
+        <p>Garde ceux qui te plaisent, coche ceux que tu as visités, ajoute tes notes et tes photos. Tout reste sur ton appareil.</p>
+      </div>
+      <div id="sortie" hidden></div>
+      <p id="alerte" role="status"></p>
+      <div id="resultats" hidden>
+        <div class="reglages">
+          <div class="choix"><button type="button" data-quoi="tous">Autour</button><button type="button" data-quoi="carnet">Mon carnet <span id="nb-carnet">0</span></button></div>
+          <label>Rayon <select id="rayon"><option value="5">5 km</option><option value="10">10 km</option><option value="20">20 km</option><option value="30">30 km</option></select></label>
+        </div>
+        <p id="etat" role="status"></p>
+        <div id="familles" aria-label="Familles affichées"></div>
+        <ul id="liste"></ul>
+        <button type="button" id="plus" hidden></button>
+        <div id="sauvegarde" hidden>
+          <h2>Sauvegarde</h2>
+          <p>Ton carnet n’existe que sur cet appareil. Enregistre un fichier de temps en temps, ou pour le passer sur un autre appareil.</p>
+          <button type="button" id="exporter">Enregistrer une sauvegarde</button>
+          <button type="button" id="choisir-fichier">Remettre une sauvegarde</button>
+          <input type="file" id="fichier" accept="application/json,.json" hidden>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section id="vue-commune" class="bientot" hidden><h1>Ma commune</h1><p>Cet onglet est le prochain à construire. Tu y trouveras l’eau du robinet, les risques, le prix des ventes immobilières et les comptes de la mairie, comparés aux communes voisines.</p></section>
+  <section id="vue-ciel" class="bientot" hidden><h1>Ciel et nature</h1><p>Cet onglet reste à construire. Il dira quoi regarder ce soir : la lune, les planètes, la station spatiale, les aurores, et les séismes récents.</p></section>
+  <section id="vue-temps" class="bientot" hidden><h1>Remonter le temps</h1><p>Cet onglet reste à construire. Un curseur fera glisser l’endroit choisi d’aujourd’hui à 1950, au 19e siècle, puis au 18e.</p></section>
+</main>
+<footer>Sources : IGN, ministère de la Culture (base Mérimée), Wikidata, Wikipédia, Wikimedia Commons, institut météorologique norvégien (MET Norway). Seul l’endroit cherché leur est envoyé.</footer>
+<dialog id="fiche" aria-labelledby="fiche-titre">
+  <button type="button" class="fermer" data-fait="fermer">Fermer</button>
+  <div id="fiche-corps"></div>
+  <section class="mon-carnet" aria-label="Mon carnet">
+    <div class="choix"><button type="button" data-statut="avoir">À voir</button><button type="button" data-statut="visite">Visité</button></div>
+    <p id="quand" hidden><label>Date de la visite <input type="date" id="date"></label></p>
+    <label>Mes notes<textarea id="note" rows="3" maxlength="5000"></textarea></label>
+    <ul id="photos"></ul>
+    <label class="bouton">Ajouter des photos<input type="file" id="ajout-photo" accept="image/*" multiple></label>
+    <p id="fiche-alerte" class="panne" role="alert"></p>
+  </section>
+</dialog>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

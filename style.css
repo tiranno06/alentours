@@ -1,0 +1,78 @@
+/* Couleurs de la signalétique de randonnée : vert forêt, rouge des balises GR, jaune des sentiers de pays. */
+@font-face { font-family: Overpass; src: url(polices/overpass.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+:root { --tete: 66px; color-scheme: light dark; --fond: #f3f6f5; --carte: #fff; --encre: #0b2b26; --doux: #4d645f; --trait: #cbd8d4; --foret: #0b2b26; --sur-foret: #fff; --rouge: #c8102e; --jaune: #ffd23f; --lien: #0b6455; }
+@media (prefers-color-scheme: dark) { :root { --fond: #0c1a17; --carte: #142622; --encre: #e8f1ee; --doux: #a2b8b2; --trait: #2c443e; --foret: #06120f; --rouge: #ff7a8a; --lien: #7fd6c2; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; background: var(--fond); color: var(--encre); font: 400 1rem/1.5 Overpass, system-ui, sans-serif; }
+h1, h2 { line-height: 1.15; margin: 0 0 .5rem; font-weight: 800; text-wrap: balance; }
+h1 { font-size: 1.9rem; letter-spacing: -.02em; } h2 { font-size: 1.25rem; }
+p { margin: 0 0 .75rem; } a { color: var(--lien); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button, .bouton { display: inline-block; min-height: 44px; padding: .55rem 1rem; border: 1px solid var(--trait); border-radius: 6px; background: var(--carte); color: var(--encre); cursor: pointer; text-decoration: none; font-weight: 600; }
+button:hover, .bouton:hover { border-color: var(--doux); }
+:focus-visible, .bouton:focus-within { outline: 3px solid var(--jaune); outline-offset: 1px; box-shadow: 0 0 0 5px var(--foret); }
+[aria-pressed=true] { background: var(--foret); color: var(--sur-foret); border-color: var(--foret); }
+.lien, .petit { min-height: 0; padding: .3rem 0; border: 0; background: none; color: var(--lien); text-decoration: underline; text-align: left; }
+.petit { font-weight: 400; margin-left: .3rem; }
+.doux, small { color: var(--doux); } .panne { color: var(--rouge); font-weight: 600; } p:empty { display: none; }
+
+header { background: var(--foret); color: #fff; display: grid; grid-template-columns: auto minmax(0, 34rem) 1fr; gap: .6rem 1.5rem; align-items: center; padding: .6rem 1.2rem; position: sticky; top: 0; z-index: 1100; }
+.marque { display: flex; gap: .55rem; align-items: center; color: #fff; text-decoration: none; font-weight: 900; font-size: 1.3rem; letter-spacing: -.02em; }
+#recherche { position: relative; display: flex; gap: .4rem; }
+#q { flex: 1; min-width: 0; min-height: 44px; padding: .5rem .8rem; border: 0; border-radius: 6px; background: #fff; color: #0b2b26; color-scheme: light; }
+#recherche > button { white-space: nowrap; background: transparent; color: #fff; border-color: #55756d; }
+#propositions { position: absolute; top: 100%; left: 0; right: 0; margin: .3rem 0 0; padding: .3rem; list-style: none; background: var(--carte); color: var(--encre); border: 1px solid var(--trait); border-radius: 6px; box-shadow: 0 8px 24px #0004; }
+#propositions button { width: 100%; border: 0; text-align: left; font-weight: 400; } #propositions button:hover { background: var(--fond); } #propositions span { color: var(--doux); font-size: .9rem; }
+nav { display: flex; justify-content: flex-end; gap: .2rem; }
+nav a { color: #cfe0db; text-decoration: none; padding: .7rem .8rem; font-weight: 600; white-space: nowrap; }
+nav a[aria-current] { color: #fff; box-shadow: inset 0 -4px 0 var(--jaune); }
+#message { margin: 0; padding: .6rem 1.2rem; background: var(--jaune); color: #0b2b26; }
+
+main { flex: 1; display: grid; min-height: 0; }
+#vue-explorer { display: grid; grid-template-columns: minmax(340px, 430px) 1fr; }
+.panneau { grid-column: 1; grid-row: 1; padding: 1.2rem; min-width: 0; }
+.zone-carte { grid-column: 2; position: sticky; top: var(--tete); height: calc(100dvh - var(--tete)); isolation: isolate; }
+#carte { height: 100%; background: var(--trait); font: inherit; }
+.fonds { position: absolute; top: .8rem; right: .8rem; z-index: 500; display: flex; } .fonds button:first-child { border-radius: 6px 0 0 6px; } .fonds button:last-child { border-radius: 0 6px 6px 0; }
+#chercher-ici { position: absolute; bottom: 1.6rem; left: 50%; transform: translateX(-50%); z-index: 500; background: var(--jaune); color: #0b2b26; border-color: var(--jaune); white-space: nowrap; }
+#sortie { margin: -1.2rem -1.2rem 1.2rem; padding: 1.2rem; background: var(--carte); border-bottom: 1px solid var(--trait); }
+#sortie p { margin-bottom: .4rem; }
+.jours { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .25rem; margin: .8rem 0 0; padding: 0; list-style: none; font-size: .8rem; line-height: 1.25; }
+.jours li { display: flex; flex-direction: column; padding: .4rem .3rem; border-top: 4px solid var(--trait); overflow-wrap: anywhere; } .jours .choisi { border-color: var(--jaune); } .jours span:nth-child(2) { font-size: 1.15rem; font-weight: 700; } .jours span:last-child { color: var(--doux); }
+.reglages { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: space-between; align-items: center; margin-bottom: .8rem; }
+.choix { display: flex; gap: .3rem; } select { min-height: 44px; padding: 0 .5rem; border: 1px solid var(--trait); border-radius: 6px; background: var(--carte); }
+#familles { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .8rem; }
+#familles button { min-height: 36px; padding: .25rem .6rem; font-size: .85rem; font-weight: 500; background: var(--carte); color: var(--encre); border-color: var(--trait); }
+#familles button[aria-pressed=false] { background: none; color: var(--doux); text-decoration: line-through; border-style: dashed; } #familles button[aria-pressed=false] i { opacity: .3; } #familles span { color: var(--doux); }
+i { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 50%; margin-right: .45rem; border: 1px solid #fff; }
+#liste { list-style: none; margin: 0; padding: 0; } #liste li { border-top: 1px solid var(--trait); }
+#liste button { width: 100%; display: flex; align-items: center; gap: .4rem; border: 0; border-radius: 0; background: none; text-align: left; padding: .65rem .2rem; font-weight: 400; } #liste button:hover b { text-decoration: underline; }
+#liste button > span { flex: 1; min-width: 0; } #liste b, #liste small { display: block; overflow-wrap: anywhere; line-height: 1.3; }
+#liste em { font-style: normal; font-size: .8rem; font-weight: 700; padding: .1rem .5rem; border-radius: 4px; background: var(--jaune); color: #0b2b26; } #liste em.visite { background: var(--foret); color: #fff; }
+#plus { width: 100%; margin: .8rem 0; } #sauvegarde { margin-top: 1.5rem; } #sauvegarde button { margin: 0 .3rem .4rem 0; }
+.bientot { max-width: 40rem; padding: 3rem 1.2rem; } footer { padding: 1rem 1.2rem; font-size: .8rem; color: var(--doux); border-top: 1px solid var(--trait); }
+
+dialog { width: min(480px, 100%); max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0 1.2rem 1.5rem; border: 0; background: var(--fond); color: var(--encre); overflow-y: auto; overscroll-behavior: contain; }
+dialog::backdrop { background: #0b2b2666; }
+.fermer { position: sticky; top: .8rem; float: right; z-index: 2; margin: .8rem 0 0; }
+figure { margin: 0 -1.2rem 1rem; clear: none; } figure img { display: block; width: 100%; height: 260px; object-fit: cover; background: var(--trait); } figcaption { padding: .35rem 1.2rem; font-size: .78rem; }
+.fermer + div > figure { margin-top: -56px; } .fermer + div > h2 { padding-top: 1.2rem; }
+.prudence { padding: .6rem .8rem; background: var(--jaune); color: #0b2b26; border-radius: 6px; }
+dl { display: grid; grid-template-columns: 8rem 1fr; gap: .3rem .8rem; margin: 0 0 .75rem; font-size: .93rem; } dt { color: var(--doux); } dd { margin: 0; overflow-wrap: anywhere; } .source { font-size: .9rem; }
+.mon-carnet { border-top: 1px solid var(--trait); margin-top: 1rem; padding-top: 1rem; } .mon-carnet .choix { margin-bottom: .8rem; }
+textarea, #date { display: block; width: 100%; padding: .5rem .7rem; border: 1px solid var(--trait); border-radius: 6px; background: var(--carte); margin: .2rem 0 .8rem; } #date { width: auto; min-height: 44px; }
+#photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; list-style: none; margin: 0 0 .8rem; padding: 0; } #photos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; display: block; } #photos button { width: 100%; border: 0; background: none; font-size: .85rem; font-weight: 400; padding: 0; }
+#ajout-photo { position: absolute; width: 1px; height: 1px; opacity: 0; } label.bouton { position: relative; }
+
+@media (max-width: 1100px) { :root { --tete: 122px; } header { grid-template-columns: auto minmax(0, 1fr); } nav { grid-column: 1 / -1; justify-content: flex-start; } }
+@media (max-width: 760px) {
+  body { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
+  header { position: relative; grid-template-columns: 1fr; padding: .6rem .8rem; } .marque { font-size: 1.1rem; } .marque img { width: 24px; height: 24px; }
+  #recherche > button { padding: .5rem .6rem; font-size: .9rem; } #recherche [type=submit] { position: absolute; width: 1px; min-height: 0; height: 1px; padding: 0; overflow: hidden; opacity: 0; }
+  nav { position: fixed; left: 0; right: 0; bottom: 0; background: var(--foret); padding-bottom: env(safe-area-inset-bottom); display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
+  nav a { white-space: normal; font-size: .82rem; line-height: 1.15; text-align: center; min-height: 60px; padding: .4rem; display: grid; place-items: center; } nav a[aria-current] { box-shadow: inset 0 4px 0 var(--jaune); }
+  #vue-explorer { grid-template-columns: minmax(0, 1fr); align-content: start; } .panneau { grid-row: 2; } .zone-carte { grid-column: 1; position: relative; top: 0; height: 44dvh; }
+  dialog { margin-top: 8dvh; height: 92dvh; border-radius: 14px 14px 0 0; }
+}
+@media (prefers-reduced-motion: no-preference) { dialog[open] { animation: entrer .22s ease-out; } @keyframes entrer { from { transform: translateX(-24px); opacity: 0; } } }

@@ -1,0 +1,80 @@
+// Ouvre la vraie page dans un navigateur avec des réponses figées (aucun accès au réseau).
+import { createRequire } from 'node:module';
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const RACINE = path.resolve(import.meta.dirname, '..'), TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', json: 'application/json' };
+const serveur = http.createServer(async (q, r) => { try { const f = path.join(RACINE, decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/\/$/, '/index.html')); r.setHeader('content-type', TYPES[f.split('.').pop()] || 'application/octet-stream'); r.end(await fs.readFile(f)); } catch { r.statusCode = 404; r.end(); } }).listen(0);
+await new Promise(r => serveur.once('listening', r));
+const SITE = `http://localhost:${serveur.address().port}/`;
+const VILLES = { Alpha: [5.5, 47.5], Beta: [2.5, 46.5] };
+const lieu = (id, nom, lo, la) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lo, la] }, properties: { cleabs: id, nature: 'Point de vue', toponyme: nom } });
+const MONUMENTS = { index: { cases: ['47_5'] }, '47_5': [['PA1', 'château Test', 47.51, 5.5, '', 'Test', 'château'], ['PA2', '<img src=x onerror="window.pirate=1">', 47.52, 5.5, '', '', 'maison']] };
+const navigateur = await chromium.launch();
+
+async function ouvrir(taille, regle = {}) {
+  const c = await navigateur.newContext({ serviceWorkers: 'block', acceptDownloads: true, ...taille }), p = await c.newPage(), erreurs = [];
+  p.on('pageerror', e => erreurs.push(e.message));
+  await p.route(/^https:|\/donnees\//, async r => {
+    const u = decodeURIComponent(r.request().url()), json = (j, s = 200) => r.fulfill({ status: s, json: j, headers: { 'access-control-allow-origin': '*' } });
+    if (u.includes('/donnees/')) return json(MONUMENTS[u.split('/').pop().replace('.json', '')]);
+    if (u.includes('geocodage')) { const [n, c2] = Object.entries(VILLES).find(([n]) => u.includes(n)) || []; return json({ features: n ? [{ geometry: { coordinates: c2 }, properties: { label: n, context: 'Essai' } }] : [] }); }
+    if (u.includes('/wfs')) {
+      if (regle.panneIgn) return json({}, 500);
+      if (!u.includes('zone_d_activite')) return json({ features: [] });
+      const beta = u.includes('46.'); if (!beta && regle.lent) await new Promise(x => setTimeout(x, 1500));
+      return json({ features: [beta ? lieu('B', 'Belvédère Beta', 2.5, 46.5) : lieu('A', 'Belvédère Alpha', 5.5, 47.5)] }).catch(() => {});
+    }
+    if (u.includes('met.no')) return regle.panneMeteo ? json({}, 503) : json({ properties: { timeseries: Array.from({ length: 60 }, (_, h) => ({ time: new Date(Date.now() + h * 36e5).toISOString(), data: { instant: { details: { air_temperature: 12, wind_speed: 1, cloud_area_fraction: 10 } }, next_1_hours: { details: { precipitation_amount: 0 } } } })) } });
+    if (u.includes('page/summary')) return json({ extract: 'Histoire du château.' });
+    if (u.includes('tabular-api')) return json({ data: [{ Siecle_de_la_campagne_principale_de_construction: '15e siècle' }] });
+    return r.abort();
+  });
+  await p.goto(SITE);
+  return { p, erreurs, aller: async v => { await p.fill('#q', v); await p.press('#q', 'Enter'); }, etat: t => p.waitForFunction(x => document.getElementById('etat').textContent.includes(x), t, { timeout: 8000 }) };
+}
+const PC = { viewport: { width: 1300, height: 800 } }, TEL = { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true };
+const dansLaPage = p => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+const ESSAIS = {
+  async 'parcours complet, sur ordinateur et téléphone'() {
+    for (const t of [PC, TEL]) {
+      const { p, erreurs, aller, etat } = await ouvrir(t);
+      assert.ok(await dansLaPage(p)); await aller('Alpha'); await etat('3 lieux à 10 km autour de Alpha');
+      assert.match(await p.textContent('#sortie'), /Le bon jour pour sortir.*Une idée/s); assert.ok(await dansLaPage(p), 'la page dépasse');
+      assert.equal(await p.evaluate(() => window.pirate), undefined);
+      await p.click('#sortie [data-lieu]', { timeout: 3000 }); await p.click('.fermer'); // la carte ne recouvre pas l'idée de sortie
+      await p.click('#liste >> text=Château Test'); await p.waitForSelector('text=Histoire du château.'); assert.match(await p.textContent('#histoire'), /15e siècle/);
+      await p.click('[data-statut=visite]'); await p.fill('#note', 'Belle tour'); await p.click('.fermer');
+      await p.waitForSelector('#liste em.visite'); await p.waitForFunction(() => !document.querySelector('#sortie').textContent.includes('Château Test'));
+      await p.reload(); await etat('3 lieux'); // le carnet survit, même vu depuis une autre ville
+      await aller('Beta'); await etat('1 lieu à 10 km autour de Beta'); await p.click('[data-quoi=carnet]');
+      await p.click('#liste >> text=Château Test'); assert.equal(await p.inputValue('#note'), 'Belle tour'); await p.click('.fermer');
+      for (const o of ['commune', 'ciel', 'temps', 'explorer']) { await p.click(`nav a[href="#${o}"]`); await p.waitForSelector('#vue-' + o, { timeout: 3000 }); }
+      assert.deepEqual(erreurs, []);
+    }
+  },
+  async 'une source en panne : nommée, et le reste s’affiche'() {
+    const { p, aller, etat } = await ouvrir(PC, { panneIgn: true, panneMeteo: true }); await aller('Alpha'); await etat('Sans réponse pour l’instant : les lieux de l’IGN');
+    assert.match(await p.textContent('#etat'), /2 lieux/); await p.waitForSelector('text=La météo ne répond pas');
+  },
+  async 'deux recherches de suite : seule la dernière compte'() {
+    const { p, aller, etat } = await ouvrir(PC, { lent: true }); await aller('Alpha'); await p.waitForFunction(() => document.getElementById('etat').textContent.includes('Recherche')); await aller('Beta'); await etat('1 lieu à 10 km autour de Beta');
+    await p.waitForTimeout(1800); assert.doesNotMatch(await p.textContent('#liste'), /Alpha/);
+  },
+  async 'photo, sauvegarde, restauration, fichier illisible'() {
+    const a = await ouvrir(PC); await a.aller('Alpha'); await a.etat('3 lieux'); await a.p.click('#liste >> text=Château Test');
+    await a.p.setInputFiles('#ajout-photo', path.join(RACINE, 'icone-512.png')); await a.p.waitForSelector('#photos img'); await a.p.click('.fermer'); await a.p.click('[data-quoi=carnet]');
+    const [d] = await Promise.all([a.p.waitForEvent('download'), a.p.click('#exporter')]), f = await d.path();
+    const b = await ouvrir(PC); await b.aller('Beta'); await b.etat('1 lieu '); await b.p.click('[data-quoi=carnet]');
+    await b.p.setInputFiles('#fichier', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{abc') }); await b.p.waitForSelector('text=Fichier illisible');
+    await b.p.setInputFiles('#fichier', { name: 's.json', mimeType: 'application/json', buffer: await fs.readFile(f) }); await b.p.waitForSelector('text=1 lieu remis');
+    await b.p.click('#liste >> text=Château Test'); await b.p.waitForSelector('#photos img'); assert.ok(await b.p.$eval('#photos img', i => i.decode().then(() => i.naturalWidth > 100)));
+  },
+  async 'ville inconnue'() { const { p, aller } = await ouvrir(TEL); await aller('Zzzzz'); await p.waitForSelector('text=Aucun endroit trouvé'); },
+};
+let rate = 0;
+await Promise.all(Object.entries(ESSAIS).map(async ([nom, f]) => { try { await f(); console.log('✔', nom); } catch (e) { rate++; console.log('✘', nom, '\n  ', String(e.stack).slice(0, 700)); } }));
+await navigateur.close(); serveur.close(); process.exit(rate ? 1 : 0);
