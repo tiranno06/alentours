@@ -140,10 +140,11 @@ function peindre() {
 
 // Dans la vue en relief : un point par lieu, et une étiquette pour les plus connus.
 let montres = '';
+const rang = x => x.distance / 1000 + (x.famille === 'monument' ? 3 : 0) - (x.article ? 2 : 0) - (x.photo ? 1 : 0);
 function montrerLieux(V) {
   if (!Vue.scene || !E.endroit) return; const L2 = V.filter(x => C.distance(E.endroit.la, E.endroit.lo, x.la, x.lo) < E.km * 1200), cle = L2.map(x => x.id).join() + E.endroit.la;
   if (cle === montres && !E.attente) { if (Vue.scene.nbLieux() === L2.length) return; } montres = cle;
-  const noms = [...L2].filter(x => x.nom).sort((a, b) => (a.famille === 'monument') - (b.famille === 'monument') || !!b.article - !!a.article || !!b.photo - !!a.photo || a.distance - b.distance).slice(0, 14).map(x => x.id);
+  const noms = [...L2].filter(x => x.nom).sort((a, b) => rang(a) - rang(b)).slice(0, 14).map(x => x.id);
   Vue.scene.lieux(L2.map(x => ({ id: x.id, la: x.la, lo: x.lo, nom: nomDe(x), couleur: FAMILLES[x.famille][1] })), noms);
 }
 document.addEventListener('ouvrir-lieu', e => ouvrir(e.detail));

@@ -26,6 +26,10 @@ async function ouvrir(taille, regle = {}) {
       if (u.includes('bil')) { const n = +u.match(/WIDTH=(\d+)/)[1], z = Float32Array.from({ length: n * n }, (_, i) => 200 + 100 * Math.sin(i / n / 20)); return r.fulfill({ body: Buffer.from(z.buffer), headers: { 'access-control-allow-origin': '*' } }); }
       return regle.sansCassini && u.includes('CASSINI') ? r.fulfill({ body: Buffer.from('R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=', 'base64'), contentType: 'image/gif', headers: { 'access-control-allow-origin': '*' } }) : r.fulfill({ body: await fs.readFile(path.join(RACINE, 'images/terre.jpg')), contentType: 'image/jpeg', headers: { 'access-control-allow-origin': '*' } });
     }
+    if (u.includes('population,surface')) return json(u.includes('lat=47') ? [{ nom: 'Alpha', code: '21001', population: 1000, surface: 1000, codeEpci: 'E1' }] : [{ nom: 'Beta', code: '67001', population: 1, surface: 500 }]);
+    if (u.includes('hubeau')) return regle.panneEau ? json({}, 500) : json({ count: 1, data: [{ code_prelevement: 'a', date_prelevement: '2026-10-20T08:00:00Z', code_parametre: '1340', resultat_numerique: 9, resultat_alphanumerique: '9', libelle_unite: 'mg/L', conformite_limites_bact_prelevement: 'C', conformite_limites_pc_prelevement: 'C' }] });
+    if (u.includes('851d342f')) return json({ data: u.includes('code_parent') ? [{ code_geo: '21002', libelle_geo: 'Voisine <b>', nb_ventes_whole_maison: 20, med_prix_m2_whole_maison: 2000 }] : [{ code_geo: '21001', libelle_geo: 'Alpha', nb_ventes_whole_maison: 30, med_prix_m2_whole_maison: 1500 }] });
+    if (u.includes('data.economie')) return json(u.includes('/records') ? { results: [{ an: '2025', nomsst1: 'communes de 500 à 2000 hab', fprod: 900, mprod: 950, fdette: 100, mdette: 560, tfb: 40, tmfb: 35 }] } : { results: [{ dataset_id: 'comptes-individuels-des-communes-fichier-global-2025' }] });
     if (u.includes('fields=nom,contour')) return json([{ nom: 'Alpha', contour: { type: 'Polygon', coordinates: [[[5.45, 47.45], [5.55, 47.45], [5.55, 47.55], [5.45, 47.55], [5.45, 47.45]]] } }]);
     if (u.includes('/wfs')) {
       if (regle.panneIgn) return json({}, 500);
@@ -93,6 +97,12 @@ const ESSAIS = {
   async 'appareil sans 3D : le plan prend la place'() {
     const { p, erreurs, aller, etat } = await ouvrir(TEL, { sans3D: true }); await aller('Alpha'); await etat('3 lieux'); assert.ok(await p.isVisible('#carte')); assert.ok(!await p.isVisible('[data-vue=relief]'));
     await p.click('nav a[href="#temps"]'); await p.click('[data-epoque="1"]'); await p.waitForSelector('text=ont besoin de la vue en relief'); await p.click('#espace'); assert.deepEqual(erreurs, []);
+  },
+  async 'ma commune : eau, ventes, comptes, et une source en panne'() {
+    const { p, erreurs, aller } = await ouvrir(TEL, { sans3D: true }); await p.click('nav a[href="#commune"]'); await aller('Alpha');
+    await p.waitForSelector('text=Le seul contrôle respecte les limites'); await p.waitForSelector('text=Voisine <b>'); await p.waitForSelector('text=moyenne : 560'); assert.match(await p.textContent('#commune-chiffres'), /1.000 habitants, 10 km², 100 habitants/); assert.ok(await dansLaPage(p));
+    await aller('Beta'); await p.waitForSelector('text=L’Alsace, la Moselle et Mayotte'); assert.match(await p.textContent('#commune-chiffres'), /1 habitant,/); assert.deepEqual(erreurs, []);
+    const b = await ouvrir(PC, { sans3D: true, panneEau: true }); await b.aller('Alpha'); await b.p.click('nav a[href="#commune"]'); await b.p.waitForSelector('text=Hub’Eau ne répond pas'); await b.p.waitForSelector('text=moyenne : 560');
   },
   async 'ville inconnue'() { const { p, aller } = await ouvrir(TEL); await aller('Zzzzz'); await p.waitForSelector('text=Aucun endroit trouvé'); },
 };

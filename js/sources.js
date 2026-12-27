@@ -29,3 +29,16 @@ export const EPOQUES = [['Aujourd’hui', 'ORTHOIMAGERY.ORTHOPHOTOS'], ['Vers 19
 export const contour = (la, lo) => `https://geo.api.gouv.fr/communes?lat=${la.toFixed(4)}&lon=${lo.toFixed(4)}&fields=nom,contour&format=json&geometry=contour`;
 const tuile = (couche, format) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&STYLE=normal&LAYER=${couche}&TILEMATRIXSET=PM&FORMAT=image/${format}&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}`;
 export const FONDS = { plan: tuile('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'png'), photo: tuile('ORTHOIMAGERY.ORTHOPHOTOS', 'jpeg') };
+
+// ── Ma commune ──
+export const commune = (la, lo) => `https://geo.api.gouv.fr/communes?lat=${la.toFixed(4)}&lon=${lo.toFixed(4)}&fields=nom,code,population,surface,codeEpci,codeDepartement&format=json`;
+// Contrôles de l'eau : bactérie E. coli (1449), nitrates (1340), total des pesticides (6276).
+export const eau = (code, depuis) => 'https://hubeau.eaufrance.fr/api/v1/qualite_eau_potable/resultats_dis?size=300&sort=desc&code_parametre=1449,1340,6276'
+  + '&fields=code_prelevement,date_prelevement,code_parametre,resultat_alphanumerique,resultat_numerique,libelle_unite,conformite_limites_bact_prelevement,conformite_limites_pc_prelevement'
+  + `&date_min_prelevement=${depuis}&code_commune=${code}`;
+const VENTES = 'https://tabular-api.data.gouv.fr/api/resources/851d342f-9c96-41c1-924a-11a7a7aae8a6/data/?';
+export const ventes = code => VENTES + 'page_size=1&code_geo__exact=' + code;
+export const ventesVoisines = epci => VENTES + 'page_size=9&echelle_geo__exact=commune&nb_ventes_whole_maison__sort=desc&code_parent__exact=' + epci;
+const COMPTES = 'https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets';
+export const listeComptes = COMPTES + '?limit=50&select=dataset_id&where=' + q('search("comptes individuels des communes")');
+export const comptes = (jeu, dep, com) => `${COMPTES}/${jeu}/records?limit=1&order_by=${q('an desc')}&where=${q(`dep="${dep}" and icom="${com}"`)}`;

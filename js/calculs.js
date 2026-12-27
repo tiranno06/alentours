@@ -148,3 +148,34 @@ export function verifierSauvegarde(j) {
     notice: String(x.notice || ''), photo: String(x.photo || ''), article: String(x.article || ''), statut: ['avoir', 'visite'].includes(x.statut) ? x.statut : '',
     date: /^\d{4}-\d\d-\d\d$/.test(x.date) ? x.date : '', note: String(x.note || ''), photos: (Array.isArray(x.photos) ? x.photos : []).filter(p => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]*$/.test(p)) }));
 }
+
+// ── Ma commune ──
+export function lireEau(lignes) {
+  const P = new Map(), dernier = {};
+  for (const x of lignes) {
+    if (!x.date_prelevement) continue;
+    P.set(x.code_prelevement, { date: x.date_prelevement.slice(0, 10), bacteries: x.conformite_limites_bact_prelevement, chimie: x.conformite_limites_pc_prelevement });
+    const k = { 1340: 'nitrates', 6276: 'pesticides' }[x.code_parametre];
+    if (k && Number.isFinite(x.resultat_numerique) && (!dernier[k] || x.date_prelevement > dernier[k].quand)) dernier[k] = { quand: x.date_prelevement, date: x.date_prelevement.slice(0, 10), valeur: x.resultat_numerique, texte: String(x.resultat_alphanumerique || ''), unite: String(x.libelle_unite || '') };
+  }
+  const L = [...P.values()].sort((a, b) => b.date.localeCompare(a.date)), mauvais = L.filter(x => x.bacteries === 'N' || x.chimie === 'N');
+  return { controles: L.length, mauvais: mauvais.length, bacteries: mauvais.filter(x => x.bacteries === 'N').length, chimie: mauvais.filter(x => x.chimie === 'N').length, dernierMauvais: mauvais[0]?.date || null, dernier: L[0] || null, premier: L.at(-1)?.date || null, ...dernier };
+}
+export function lireVentes(x) {
+  const bien = k => { const n = Number(x?.[`nb_ventes_whole_${k}`]) || 0, prix = Number(x?.[`med_prix_m2_whole_${k}`]) || 0; return n && prix ? { ventes: n, prix } : null; };
+  return x ? { code: String(x.code_geo), nom: String(x.libelle_geo || ''), maison: bien('maison'), appartement: bien('appartement') } : null;
+}
+// Le code des comptes : département sur trois signes, avec une numérotation à part outre-mer.
+export function codeComptes(insee) {
+  const outreMer = { 971: '101', 972: '103', 973: '102', 974: '104' }[insee.slice(0, 3)];
+  return [outreMer || '0' + insee.slice(0, 2), insee.slice(2)];
+}
+export function dernierJeu(noms) { // le fichier le plus récent, quel que soit son nom exact
+  return noms.map(n => [n, +(n.match(/^comptes-individuels-des-communes-fichier-global-(?:\d{4}-)?(\d{4})$/)?.[1] || 0)]).filter(x => x[1]).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+}
+export function lireComptes(x) {
+  if (!x) return null;
+  const n = v => v === null || v === undefined || v === '' || !Number.isFinite(+v) ? null : +v;
+  return { annee: String(x.an || ''), taille: String(x.nomsst1 || '').replace(/ hab$/, ' habitants').replace(/(\d) (?=\d{3}\b)/g, '$1\u00a0'), taxe: n(x.tfb), taxeMoyenne: n(x.tmfb),
+    lignes: [['Recettes de l’année', 'prod'], ['Dépenses de l’année', 'charge'], ['Travaux et équipements', 'equip'], ['Dette', 'dette']].map(([nom, k]) => ({ nom, ici: n(x['f' + k]), moyenne: n(x['m' + k]) })).filter(l => l.ici !== null) };
+}

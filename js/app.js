@@ -4,10 +4,11 @@ import { lire, JOUR } from './reseau.js';
 import { nettoyerCopies } from './reserve.js';
 import * as S from './sources.js';
 import * as explorer from './explorer.js';
+import * as commune from './commune.js';
 import { V, dire, voyager, versEspace, changerAmbiance, changerVue, mesurer } from './vue.js';
 
 const $ = id => document.getElementById(id);
-const ONGLETS = ['explorer', 'commune', 'ciel', 'temps'], MODULES = { explorer };
+const ONGLETS = ['explorer', 'commune', 'ciel', 'temps'], MODULES = { explorer, commune };
 let endroit = null, propositions = [], saisie = 0;
 
 try { const e = JSON.parse(localStorage.getItem('alentours_endroit')); if (Number.isFinite(e?.la) && Number.isFinite(e?.lo)) endroit = { la: e.la, lo: e.lo, nom: String(e.nom || '') }; } catch { /* premier passage */ }

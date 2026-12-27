@@ -66,3 +66,23 @@ test('sauvegarde : fichier étranger refusé, entrées abîmées ignorées', () 
   const L = C.verifierSauvegarde({ site: 'alentours', carnet: [{ id: 'a', nom: 'A', la: 47, lo: 5, statut: 'visite', photos: ['data:image/jpeg;base64,AA', 'javascript:1'] }, { id: 3 }, null] });
   assert.equal(L.length, 1); assert.deepEqual(L[0].photos, ['data:image/jpeg;base64,AA']);
 });
+
+test('eau : une ligne par contrôle, dernières mesures, contrôles hors limites', () => {
+  const l = (code, date, p, v, b = 'C') => ({ code_prelevement: code, date_prelevement: date + 'T08:00:00Z', code_parametre: p, resultat_numerique: v, resultat_alphanumerique: String(v), libelle_unite: 'mg/L', conformite_limites_bact_prelevement: b, conformite_limites_pc_prelevement: 'C' });
+  const E = C.lireEau([l('a', '2026-05-01', '1449', 0), l('a', '2026-05-01', '1340', 12), l('b', '2026-06-01', '1340', 9), l('c', '2026-01-01', '1449', 3, 'N')]);
+  assert.equal(E.controles, 3); assert.equal(E.mauvais, 1); assert.equal(E.bacteries, 1); assert.equal(E.chimie, 0); assert.equal(E.nitrates.valeur, 9); assert.equal(E.dernier.date, '2026-06-01'); assert.equal(E.dernierMauvais, '2026-01-01');
+  assert.equal(C.lireEau([]).controles, 0);
+});
+test('ventes : une case vide n’est pas un prix de zéro', () => {
+  const v = C.lireVentes({ code_geo: '11069', libelle_geo: 'X', nb_ventes_whole_maison: 5, med_prix_m2_whole_maison: 1600, nb_ventes_whole_appartement: null });
+  assert.deepEqual(v.maison, { ventes: 5, prix: 1600 }); assert.equal(v.appartement, null); assert.equal(C.lireVentes(undefined), null);
+});
+test('comptes : codes de la métropole, de la Corse et d’outre-mer', () => {
+  assert.deepEqual(['11069', '2A004', '97411', '97209'].map(C.codeComptes), [['011', '069'], ['02A', '004'], ['104', '411'], ['103', '209']]);
+});
+test('comptes : le fichier le plus récent est choisi, une case vide reste vide', () => {
+  const b = 'comptes-individuels-des-communes-fichier-global-';
+  assert.equal(C.dernierJeu([b + '2022', b + '2023-2024', b + '20090', b + '2025', 'comptes-individuels-des-collectivites']), b + '2025'); assert.equal(C.dernierJeu([]), null);
+  const K = C.lireComptes({ an: '2025', nomsst1: 'communes de plus de 100 000 hab', fprod: 10, mprod: null, fdette: null, tfb: 0 });
+  assert.equal(K.lignes.length, 1); assert.equal(K.lignes[0].moyenne, null); assert.equal(K.taxe, 0); assert.match(K.taille, /100\u00a0000 habitants/);
+});

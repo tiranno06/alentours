@@ -73,6 +73,16 @@ i { display: inline-block; flex: none; width: 12px; height: 12px; border-radius:
 #plus { width: 100%; margin: .8rem 0; } #sauvegarde { margin-top: 1.5rem; } #sauvegarde button { margin: 0 .3rem .4rem 0; }
 footer { margin-top: 1.2rem; font-size: .76rem; color: var(--doux); } .accueil footer { margin: 0; }
 
+/* ma commune */
+#vue-commune h2 { margin-top: 1.5rem; } h3 { font-size: 1rem; margin: .9rem 0 .5rem; } #vue-commune .source { color: var(--doux); font-size: .82rem; } #vue-commune p.source { margin-bottom: .3rem; }
+.verdict { padding: .8rem 1rem; border-radius: 16px; background: #ffffff14; } .verdict b { color: #7fe3b8; } .verdict.moyen b { color: var(--jaune); } .verdict b, .verdict span { display: block; } .verdict span { font-size: .88rem; color: var(--doux); }
+.duo { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; } .duo > div { padding: .8rem .9rem; border-radius: 16px; background: #ffffff14; } .duo span { display: block; font-size: .85rem; color: var(--doux); } .duo b { display: block; font-size: 1.45rem; line-height: 1.25; letter-spacing: -.03em; } .duo small { font-size: .8rem; letter-spacing: 0; }
+.barres { list-style: none; margin: 0 0 .8rem; padding: 0; } .barres li, .jauge { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 0 .6rem; padding-bottom: 12px; margin-bottom: .55rem; font-size: .92rem; } .barres small, .jauge small { grid-column: 1 / -1; font-size: .8rem; }
+.barres li::before, .jauge::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 7px; border-radius: 4px; background: #ffffff24; }
+.barres li::after, .jauge::after { content: ''; position: absolute; left: 0; bottom: 0; height: 7px; border-radius: 4px; width: calc(var(--v) * 100%); min-width: 3px; background: #7d8b95; animation: pousse .9s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 60ms); } @keyframes pousse { from { width: 0; } }
+.barres .moi::after { background: #fff; } .barres .moi span { font-weight: 800; } .jauge::after { background: #56d6a0; } .jauge.trop::after { background: #ff9aa6; }
+.double li { padding-bottom: 20px; } .double li::before { width: calc(var(--m) * 100%); right: auto; background: #7d8b95; } .double li::after { bottom: 10px; }
+
 /* les onglets */
 nav { position: fixed; z-index: 6; left: var(--marge); bottom: var(--marge); width: min(640px, 100vw - 2 * var(--marge)); display: grid; grid-template-columns: repeat(4, 1fr); background: var(--verre); border: 1px solid var(--trait); border-radius: 26px; }
 nav a { position: relative; display: grid; place-items: center; min-height: 50px; padding: .3rem; text-align: center; text-decoration: none; font-weight: 700; font-size: .92rem; line-height: 1.12; border-radius: 25px; transition: color .3s; } nav a[aria-current] { color: #07090b; }
