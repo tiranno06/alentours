@@ -22,7 +22,7 @@ export function brancher({ choisirPoint, chercher }) {
     if (A.veilleActive()) { A.arreterVeille(); dire('Alertes arrêtées.', 5000); return; } dire('Préparation…');
     try { const L = await explorer.pourBalade(); if (!L.length) return dire('Aucun lieu connu à moins de 25 km d’ici.', 6000); A.veiller(JSON.stringify(L)); } catch { dire('La liste des lieux ne se charge pas.', 6000); }
   });
-  addEventListener('veille', e => { peindre(); const m = { oui: 'C’est parti : ton téléphone t’avertit à moins de 300 m d’un lieu, pendant 4 heures au plus, dans un rayon de 25 km.', position: 'Sans ta position, impossible de t’avertir.', avis: 'Autorise les notifications d’Alentours pour être averti.' }[e.detail]; if (m) dire(m, 9000); });
+  addEventListener('veille', e => { peindre(); const m = { oui: 'C’est parti : ton téléphone t’avertit à moins de 300 m d’un lieu, pendant 4 heures au plus, dans un rayon de 25 km.', position: 'Sans ta position, impossible de t’avertir.', echec: 'L’alerte n’a pas pu démarrer. Réessaie dans un instant.', avis: 'Autorise les notifications d’Alentours pour être averti.' }[e.detail]; if (m) dire(m, 9000); });
   addEventListener('focus', peindre); document.addEventListener('visibilitychange', peindre); peindre();
   // ── widget : de beaux lieux autour du dernier endroit choisi ──
   document.addEventListener('lieux-prets', e => { const { lieux, endroit } = e.detail, L = lieux.filter(x => x.photo).slice(0, 30).map(x => ({ id: x.id, nom: x.nom || x.type, la: x.la, lo: x.lo, famille: x.famille, detail: `${C.FAMILLES[x.famille]?.[0] || 'Lieu'}, à ${C.enKm(x.distance)} de ${endroit.nom}`, photo: S.photo(x.photo, 500) })); if (L.length) A.widget(JSON.stringify(L)); });

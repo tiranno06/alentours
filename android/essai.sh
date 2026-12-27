@@ -21,7 +21,7 @@ for _ in $(seq 120); do [ "$("$A" shell getprop sys.boot_completed 2>/dev/null |
 sleep 8; "$A" shell 'input keyevent 82; wm dismiss-keyguard'
 photo() { "$A" exec-out screencap -p > "$SORTIE/$1.png"; }
 ecran() { "$A" shell uiautomator dump /sdcard/e.xml > /dev/null 2>&1 || true; "$A" exec-out cat /sdcard/e.xml 2>/dev/null || true; }
-rate() { echo "❌ $1"; photo echec; ecran | grep -o 'text="[^"]\+"' | head -30; "$A" logcat -d | grep -E ' Alentours *:|E AndroidRuntime|PackageInstaller' | tail -30; exit 1; }
+rate() { echo "❌ $1"; photo echec; ecran | grep -o 'text="[^"]\+"' | head -30; "$A" logcat -d | grep -E ' Alentours *:|E AndroidRuntime|chromium|ForegroundService' | tail -40; exit 1; }
 attendre() { for _ in $(seq 30); do ecran | grep -qiE "$1" && return 0; sleep 1; done; rate "« $1 » n'apparaît pas"; }
 toucher() { attendre "text=\"$1\""; local b; b=$(ecran | grep -oiE "text=\"$1\"[^>]*bounds=\"[^\"]+\"" | head -1 | grep -oE '[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+' | tr '][' ',,'); IFS=, read -r x1 y1 _ x2 y2 <<< "$b"; "$A" shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); }
 version() { "$A" shell dumpsys package $P | grep -m1 -oE 'versionCode=[0-9]+' | cut -d= -f2; }
@@ -33,7 +33,7 @@ ouvrir() { for _ in 1 2 3; do "$A" shell am start -W -n $P/.Accueil > /dev/null;
 avis() { "$A" shell dumpsys notification --noredact | tr -d '\r' | grep -E "android.title=|NotificationRecord.*$P"; }
 "$A" shell am start -W -a android.intent.action.VIEW -d "'geo:0,0?q=43.2121,2.3537(Lieu partage)'" $P > /dev/null; attendre "autour de Lieu partage|Lieu partage"; photo 1b-partage; echo "✔ lieu reçu d'une autre application"
 "$A" shell pm grant $P android.permission.ACCESS_FINE_LOCATION; "$A" shell pm grant $P android.permission.ACCESS_COARSE_LOCATION; "$A" shell pm grant $P android.permission.POST_NOTIFICATIONS
-for _ in $(seq 60); do ecran | grep -q 'text="Agrandir le panneau"' && break; sleep 1; done; toucher "Agrandir le panneau"; sleep 3; "$A" shell input swipe 540 1500 540 1000 600; sleep 3; photo 1c-panneau # le bouton est plus bas dans le panneau
+for _ in $(seq 60); do ecran | grep -q 'text="Agrandir le panneau"' && break; sleep 1; done; toucher "Agrandir le panneau"; sleep 3; photo 1c-panneau # le bouton est plus bas dans le panneau
 toucher "M.avertir en marchant"; attendre "Ne plus m.avertir"; photo 1c-balade; "$A" logcat -d | grep -E "balade : [0-9]+ lieux" || rate "la balade n'a pas commencé"
 for i in $(seq 20); do "$A" emu geo fix "2.353$((i % 10))" 43.2121 > /dev/null; sleep 3; "$A" logcat -d | grep -q "avis donné" && break; done; "$A" logcat -d | grep -q "avis donné" || rate "aucun avis pendant la balade"
 "$A" shell cmd statusbar expand-notifications; sleep 3; photo 1d-avis; avis | head -8; "$A" shell cmd statusbar collapse; sleep 1; toucher "Ne plus m.avertir"; attendre "M.avertir en marchant"; echo "✔ averti pendant une balade, puis arrêt"

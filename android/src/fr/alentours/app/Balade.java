@@ -47,6 +47,8 @@ public final class Balade extends Service implements LocationListener {
     c.startForegroundService(new Intent(c, Balade.class));
   }
 
+  private static void dire(String etat) { if (Accueil.visible != null) Accueil.visible.signaler("veille", etat); }
+
   @Override public IBinder onBind(Intent i) { return null; }
 
   @Override public int onStartCommand(Intent i, int drapeaux, int n) {
@@ -65,6 +67,7 @@ public final class Balade extends Service implements LocationListener {
       lieux = new JSONArray(new String(Files.readAllBytes(fichier(this).toPath()), StandardCharsets.UTF_8));
     } catch (Exception e) {
       Log.w("Alentours", "balade : " + e.getMessage());
+      dire("echec");
       stopSelf();
       return START_NOT_STICKY;
     }
@@ -80,6 +83,7 @@ public final class Balade extends Service implements LocationListener {
     String source = l.hasProvider(LocationManager.FUSED_PROVIDER) ? LocationManager.FUSED_PROVIDER : LocationManager.GPS_PROVIDER;
     l.requestLocationUpdates(source, 20000, 25, this, Looper.getMainLooper());
     active = true;
+    dire("oui");
     Log.i("Alentours", "balade : " + lieux.length() + " lieux");
     return START_NOT_STICKY;
   }
@@ -121,7 +125,7 @@ public final class Balade extends Service implements LocationListener {
     active = false;
     horloge.removeCallbacksAndMessages(null);
     getSystemService(LocationManager.class).removeUpdates(this);
-    if (Accueil.visible != null) Accueil.visible.signaler("veille", "non");
+    dire("non");
     super.onDestroy();
   }
 }

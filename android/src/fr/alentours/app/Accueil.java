@@ -237,10 +237,9 @@ public final class Accueil extends Activity {
     }
     try {
       Balade.demarrer(this, lieux);
-      vue.postDelayed(() -> signaler("veille", Balade.active ? "oui" : "non"), 800);
     } catch (Exception e) {
       Log.w("Alentours", "balade : " + e.getMessage());
-      signaler("veille", "non");
+      signaler("veille", "echec");
     }
   }
 
