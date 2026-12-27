@@ -25,8 +25,8 @@ rate() { echo "❌ $1"; photo echec; ecran | grep -o 'text="[^"]\+"' | head -30;
 attendre() { for _ in $(seq 30); do ecran | grep -qiE "$1" && return 0; sleep 1; done; rate "« $1 » n'apparaît pas"; }
 toucher() { attendre "text=\"$1\""; local b; b=$(ecran | grep -oiE "text=\"$1\"[^>]*bounds=\"[^\"]+\"" | head -1 | grep -oE '[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+' | tr '][' ',,'); IFS=, read -r x1 y1 _ x2 y2 <<< "$b"; "$A" shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); }
 version() { "$A" shell dumpsys package $P | grep -m1 -oE 'versionCode=[0-9]+' | cut -d= -f2; }
-devenir() { for _ in $(seq 40); do [ "$(version)" = "$1" ] && return 0; sleep 1; done; rate "la version $1 n'est pas installée (en place : $(version))"; }
-ouvrir() { "$A" shell am start -W -n $P/.Accueil > /dev/null; }
+devenir() { for _ in $(seq 40); do [ "$(version)" = "$1" ] && { sleep 6; return 0; }; sleep 1; done; rate "la version $1 n'est pas installée (en place : $(version))"; }
+ouvrir() { for _ in 1 2 3; do "$A" shell am start -W -n $P/.Accueil > /dev/null; sleep 3; "$A" shell pidof $P > /dev/null && return 0; done; rate "l'application ne s'ouvre pas"; }
 
 "$A" install "$D/v1.apk"; ouvrir; attendre "Carcassonne"; sleep 6; photo 1-accueil; echo "✔ le site s'ouvre dans l'application"
 "$A" logcat -d | grep -E "FATAL EXCEPTION" && rate "l'application a planté"
