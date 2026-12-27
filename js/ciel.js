@@ -3,8 +3,9 @@ import * as C from './calculs.js';
 import * as S from './sources.js';
 import { lire, HEURE, JOUR } from './reseau.js';
 import * as N from './astre.js';
+import { points } from './points.js';
 
-const { esc } = C, $ = id => document.getElementById(id), PARTIES = ['soir', 'planetes', 'station', 'aurores', 'mer', 'calendrier', 'especes', 'seismes'];
+const { esc } = C, $ = id => document.getElementById(id), PARTIES = ['soir', 'planetes', 'station', 'aurores', 'sombre', 'mer', 'calendrier', 'especes', 'seismes'];
 const heure = d => d.toLocaleTimeString('fr-FR', { hour: 'numeric', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ').replace(/ h 00$/, ' h');
 const enJour = (d, o = { weekday: 'long', day: 'numeric', month: 'long' }) => d.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', ...o }).replace(/(^| )1 /, '$11er ');
 const poser = (k, html) => { $('n-' + k).innerHTML = html; }, panne = (nom, k) => `<p class="panne">${nom} ne répond pas. <button type="button" class="lien" data-refaire="${k}">Réessayer</button></p>`;
@@ -21,13 +22,19 @@ $('vue-ciel').addEventListener('click', e => {
   else if (d.groupe !== undefined) { groupe = d.groupe; poser('especes', peindreEspeces()); } else if (b.id === 'viser-ciel') import('./viseur.js').then(v => v.ouvrir(ici));
 });
 
-const NOMS = { soir: 'Le calcul du ciel', planetes: 'Le calcul du ciel', station: 'Le suivi de la station', aurores: 'La NOAA', mer: 'Open-Meteo', calendrier: 'Le calcul du ciel', especes: 'iNaturalist', seismes: 'Le centre sismologique' };
+const NOMS = { soir: 'Le calcul du ciel', planetes: 'Le calcul du ciel', station: 'Le suivi de la station', aurores: 'La NOAA', sombre: 'La liste des communes', mer: 'Open-Meteo', calendrier: 'Le calcul du ciel', especes: 'iNaturalist', seismes: 'Le centre sismologique' };
 // La vraie photo de la lune, avec la part dans l'ombre recouverte.
 function image(L) {
   const r = 50, k = Math.cos(L.age * Math.PI / 180) * r, croit = L.age < 180, ombre = `M50 0A50 50 0 0 ${croit ? 0 : 1} 50 100A${Math.abs(k).toFixed(1)} 50 0 0 ${(k > 0) === croit ? 0 : 1} 50 0`;
   return `<svg class="lune" viewBox="0 0 100 100" role="img" aria-label="${L.nom}"><defs><clipPath id="disque"><circle cx="50" cy="50" r="50"/></clipPath></defs><image href="images/lune.jpg" width="112" height="112" x="-6" y="-6" clip-path="url(#disque)"/><path d="${ombre}" fill="#05070bea"/></svg>`;
 }
+let communes = null;
 const FAIRE = {
+  async sombre() {
+    communes ||= fetch('donnees/communes.json').then(r => { if (!r.ok) throw new Error('communes'); return r.json(); }).catch(e => { communes = null; throw e; });
+    const [V, P] = await Promise.all([communes, points(ici.la, ici.lo, 45)]), R = C.endroitsSombres(V, P.filter(p => ['vue', 'pique', 'parking', 'cascade'].includes(p.sorte)), ici.la, ici.lo);
+    return `<p>Ici : <b>${C.motLueur(R.ici)}</b>.</p>${R.endroits.length ? `<ul class="lignes">${R.endroits.map(x => `<li><b>${esc(x.nom || C.POINTS[x.sorte][0])}</b><span>${C.majuscule(C.motLueur(x.lueur))}, à ${C.enKm(x.distance)}. ${x.nom ? C.POINTS[x.sorte][0] + '. ' : ''}<a href="https://www.google.com/maps/dir/?api=1&destination=${x.la},${x.lo}" target="_blank" rel="noopener">Itinéraire</a></span></li>`).join('')}</ul>` : '<p>Aucun endroit accessible connu n’est nettement plus sombre à moins de 45 km.</p>'}<p class="source">Estimation d’après la population des communes et leur distance : un lampadaire tout proche ou une forêt n’y sont pas. Vérifie de jour que l’endroit est accessible. Sources : geo.api.gouv.fr, contributeurs OpenStreetMap.</p>`;
+  },
   async soir(A, q) {
     const n = N.nuit(A, ici.la, ici.lo, q), L = N.lune(A, n, n.debut); let note = null, sans = '';
     try { note = N.noteDuSoir((await lire(S.meteo(ici.la, ici.lo), { duree: HEURE })).donnees.properties.timeseries, n, L); } catch { sans = 'La météo ne répond pas : regarde les nuages par la fenêtre. '; }

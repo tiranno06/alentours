@@ -90,3 +90,5 @@ export const surfacesEau = (la, lo, km) => wfs('surface_hydrographique', 'geomet
 export const sommets = (la, lo, km) => wfs('detail_orographique', 'toponyme,importance,geometrie', `BBOX(geometrie,${cadre(la, lo, km).join(',')},'EPSG:4326') AND nature IN ('Sommet','Pic','Volcan') AND toponyme IS NOT NULL`, 5000);
 export const batimentIci = (la, lo) => wfs('batiment', '', `INTERSECTS(geometrie,SRID=4326;POINT(${lo.toFixed(6)} ${la.toFixed(6)}))`, 1);
 export const photosRue = (la, lo, m) => `https://api.panoramax.xyz/api/search?bbox=${cadre(la, lo, m / 1000).join(',')}&limit=300`;
+
+export const imageSol = (annee, B, l, h) => `https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=LANDCOVER.CLC${annee}_FR&STYLES=&CRS=EPSG:3857&BBOX=${B.map(v => v.toFixed(1)).join(',')}&WIDTH=${l}&HEIGHT=${h}&FORMAT=image/png`;

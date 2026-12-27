@@ -321,3 +321,23 @@ export function lirePhotosRue(j, la, lo) { // les plus proches, une par endroit 
   const L = (j?.features || []).flatMap(f => { const image = f.assets?.sd?.href, p = f.properties || {}, [o, a] = f.geometry?.coordinates || []; return /^https:\/\/(panoramax\.(openstreetmap|ign)\.fr|panoramax-storage-public-fast\.s3\.gra\.perf\.cloud\.ovh\.net)\//.test(image || '') && /^(CC-BY|etalab|CC0|ODbL)/i.test(p.license || '') ? [{ image, date: p.datetime ? new Date(p.datetime).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '', auteur: p['geovisio:producer'] || f.providers?.[0]?.name || 'anonyme', licence: p.license.replace(/-SA-4\.0|-4\.0/, m => m.includes('SA') ? '-SA 4.0' : ' 4.0').replace('etalab-2.0', 'Licence ouverte'), la: a, lo: o, cap: p['view:azimuth'] || 0, distance: distance(la, lo, a, o) }] : []; }).sort((a, b) => a.distance - b.distance), R = [];
   for (const x of L) if (R.length < 8 && !R.some(r => distance(r.la, r.lo, x.la, x.lo) < 15 && Math.abs(((r.cap - x.cap + 540) % 360) - 180) < 60)) R.push(x); return R;
 }
+
+// ── événements, occupation du sol, nuit ──
+export function evenementsAutour(E, la, lo, km) { // E : [nom, date ou année, latitude, longitude, article, sorte]
+  return E.map(([nom, date, a, o, article, sorte]) => ({ nom: majuscule(nom), date, annee: +date.split('-')[0], article, sorte, la: a, lo: o, distance: distance(la, lo, a, o) })).filter(x => x.distance <= km * 1000).sort((a, b) => a.annee - b.annee);
+}
+// Couleurs officielles de l'inventaire européen CORINE Land Cover, regroupées en six familles.
+export const SOLS = ['Villes, routes et zones d’activité', 'Champs et prés', 'Vignes et vergers', 'Forêts', 'Landes, maquis et rochers', 'Eau et marais'];
+const PALETTE = [['e6004d,ff0000,cc4df2,cc0000,e6cccc,e6cce6,a600cc,a64d00,ff4dff,ffa6ff,ffe6ff'], ['ffffa8,ffff00,e6e600,e6e64d,ffe6a6,ffe64d,e6cc4d,f2cca6'], ['e68000,f2a64d,e6a600'], ['80ff00,00a600,4dff00'], ['ccf24d,a6ff80,a6e64d,a6f200,e6e6e6,cccccc,ccffcc,000000,a6e6cc'], ['a6a6ff,4d4dff,ccccff,e6e6ff,a6a6e6,00ccf2,80f2e6,00ffa6,a6ffe6,e6f2ff']].flatMap(([t], f) => t.split(',').map(h => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4), 16), f]));
+export function familleSol(r, v, b) { let m = 200, f = -1; for (const [R, V, B, F] of PALETTE) { const d = (R - r) ** 2 + (V - v) ** 2 + (B - b) ** 2; if (d < m) { m = d; f = F; } } return f; }
+export function occupation(P, dedans) { // P : points d'une image (r, v, b, a) ; dedans : 1 si le point est dans la commune. Rend la part de chaque famille.
+  const N = [0, 0, 0, 0, 0, 0], lus = new Map(); let total = 0, connus = 0; for (let i = 0; i < dedans.length; i++) if (dedans[i]) { total++; const k = P[i * 4] << 16 | P[i * 4 + 1] << 8 | P[i * 4 + 2]; if (!P[i * 4 + 3]) continue; if (!lus.has(k)) lus.set(k, familleSol(k >> 16, k >> 8 & 255, k & 255)); const f = lus.get(k); if (f >= 0) { N[f]++; connus++; } }
+  return total && connus > total * .6 ? N.map(n => n / connus) : null;
+}
+// Lumière des villes dans le ciel, d'après la formule de Walker : elle grandit avec la population et baisse vite avec la distance. 1 = autant de lumière que le ciel naturel. Réglée pour retrouver l'ordre de grandeur des atlas publiés (Paris ≈ 40, Fontainebleau ≈ 3, Lozère < 0,1).
+export function lueur(V, la, lo) { const kx = 111.2 * Math.cos(la * Math.PI / 180); let s = 0; for (const [a, o, p] of V) { const d2 = ((a - la) * 111.2) ** 2 + ((o - lo) * kx) ** 2; if (d2 < 6400) s += .0011 * p * Math.max(d2, 4 + p / 40000) ** -1.25; } return s; }
+export const motLueur = l => l < .1 ? 'ciel très noir' : l < .4 ? 'ciel bien noir' : l < 1.5 ? 'ciel de campagne' : l < 8 ? 'ciel éclairé par les villes' : 'ciel de ville';
+export function endroitsSombres(V, P, la, lo) { // P : points accessibles ; rend au plus un endroit par distance, chacun nettement plus sombre que le précédent
+  const pres = V.filter(v => Math.abs(v[0] - la) < 1.3 && Math.abs(v[1] - lo) < 1.8), ici = lueur(pres, la, lo), R = []; let mieux = ici;
+  for (const [min, max] of [[0, 10], [10, 25], [25, 45]]) { let m = null; for (const p of P) { if (p.distance < min * 1000 || p.distance >= max * 1000) continue; const l = lueur(pres, p.la, p.lo); if (!m || l < m.lueur) m = { ...p, lueur: l }; } if (m && m.lueur < mieux * .65) { R.push(m); mieux = m.lueur; } } return { ici, endroits: R };
+}

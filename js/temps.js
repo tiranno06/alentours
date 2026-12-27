@@ -1,5 +1,6 @@
 // Onglet « Remonter le temps » : photos et cartes d'autrefois, rideau avant / après, film, âge des bâtiments et météo d'un jour passé.
-import { ages, tempsPasse } from './calculs.js';
+import { ages, tempsPasse, evenementsAutour, occupation, SOLS, esc, enKm } from './calculs.js';
+import { dansPolygone } from './terrain.js';
 import * as S from './sources.js';
 import { lire, JOUR } from './reseau.js';
 import { V, changerVue } from './vue.js';
@@ -10,7 +11,7 @@ let ici = null, actif = false, demande = 0, montree = 0, film = 0, vu = '';
 $('epoques').innerHTML = S.EPOQUES.map(([nom, , , detail], i) => `<button type="button" data-epoque="${i}">${nom}<small>${detail}</small></button>`).join('');
 $('t-date').max = new Date(Date.now() - 6 * JOUR).toLocaleDateString('sv-SE');
 
-export function montrer(endroit) { actif = true; const cle = endroit ? endroit.la + ',' + endroit.lo : ''; if (cle !== vu) { vu = cle; ici = endroit; $('t-meteo').innerHTML = ''; arreter(); poserRideau(false); peindre(0); if (endroit) lireAges(); } }
+export function montrer(endroit) { actif = true; const cle = endroit ? endroit.la + ',' + endroit.lo : ''; if (cle !== vu) { vu = cle; ici = endroit; $('t-meteo').innerHTML = ''; arreter(); poserRideau(false); peindre(0); if (endroit) { lireAges(); lireFaits(); lireSols(); } } }
 export function quitter() { actif = false; demande++; arreter(); poserRideau(false); peindre(0); }
 
 function peindre(i, texte = '') {
@@ -55,6 +56,36 @@ async function lireAges() {
   if (moi === ici) z.innerHTML = html;
 }
 $('t-ages').addEventListener('click', e => { if (e.target.closest('[data-ages]')) lireAges(); });
+
+// ── ce qui s'est passé autour ──
+let faits = null;
+async function lireFaits() {
+  const moi = ici, z = $('t-faits'); let html;
+  try {
+    faits ||= fetch('donnees/evenements.json').then(r => { if (!r.ok) throw new Error('liste'); return r.json(); }).catch(e => { faits = null; throw e; }); const E = await faits; let km = 10, L = evenementsAutour(E, moi.la, moi.lo, km); if (L.length < 3) L = evenementsAutour(E, moi.la, moi.lo, km = 30);
+    const quand = d => d.includes('-') ? new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/^1 /, '1er ') : d;
+    html = L.length ? `<p>À moins de ${km} km :</p><ul class="lignes">${L.slice(0, 40).map(x => `<li><a href="https://fr.wikipedia.org/wiki/${encodeURIComponent(x.article)}" target="_blank" rel="noopener">${esc(x.nom)}</a><span>${esc(quand(x.date))}${x.sorte && !/^(bataille|siège|combat|massacre|traité|accident|incendie|inondation|attentat|séisme|catastrophe|naufrage|émeute|raid|opération)/i.test(x.nom) ? ', ' + x.sorte.toLowerCase() : ''}, à ${enKm(x.distance)}</span></li>`).join('')}</ul>` : '<p>Aucune bataille, catastrophe ou traité connu à moins de 30 km.</p>';
+    html += '<p class="source">Événements ayant un article sur Wikipédia. L’endroit exact est parfois approximatif. Source : Wikidata.</p>';
+  } catch { html = '<p class="panne">La liste des événements ne se charge pas.</p>'; }
+  if (moi === ici) z.innerHTML = html;
+}
+// ── villes, champs, forêts : 1990 et 2018 ──
+async function lireSols() {
+  const moi = ici, z = $('t-change'); z.innerHTML = '<p class="doux">Lecture…</p>'; let html;
+  try {
+    const c = (await lire(S.contour(moi.la, moi.lo), { duree: 90 * JOUR })).donnees[0]; if (!c?.contour) throw new Error('commune');
+    const polys = c.contour.type === 'Polygon' ? [c.contour.coordinates] : c.contour.coordinates, R = 6378137, m = ([o, a]) => [o * Math.PI / 180 * R, Math.log(Math.tan(Math.PI / 4 + a * Math.PI / 360)) * R], M = polys.map(p => p.map(a => a.map(m))), X = M.flat(2).map(p => p[0]), Y = M.flat(2).map(p => p[1]), mini = T => T.reduce((a, b) => Math.min(a, b)), maxi = T => T.reduce((a, b) => Math.max(a, b)), B = [mini(X), mini(Y), maxi(X), maxi(Y)], pas = Math.max(10, Math.max(B[2] - B[0], B[3] - B[1]) / 420), l = Math.max(2, Math.round((B[2] - B[0]) / pas)), h = Math.max(2, Math.round((B[3] - B[1]) / pas));
+    const dedans = new Uint8Array(l * h); for (let j = 0; j < h; j++) for (let i = 0; i < l; i++) { const x = B[0] + (i + .5) / l * (B[2] - B[0]), y = B[3] - (j + .5) / h * (B[3] - B[1]); if (M.some(p => dansPolygone(x, y, p))) dedans[j * l + i] = 1; }
+    const image = async a => { const r = await fetch(S.imageSol(a, B, l, h)); if (!r.ok || !/image/.test(r.headers.get('content-type'))) throw new Error('image'); const im = await createImageBitmap(await r.blob()), t = document.createElement('canvas'); t.width = l; t.height = h; const g = t.getContext('2d'); g.drawImage(im, 0, 0); return occupation(g.getImageData(0, 0, l, h).data, dedans); };
+    const [A, Z] = await Promise.all([image(90), image(18)]), surface = dedans.reduce((a, b) => a + b, 0) * pas * pas * Math.cos(moi.la * Math.PI / 180) ** 2 / 1e4;
+    if (!A || !Z) html = '<p>Pas de relevé des sols ici. Il ne couvre que la métropole.</p>'; else {
+      const L = SOLS.map((nom, i) => ({ nom, a: A[i], z: Z[i], ha: (Z[i] - A[i]) * surface })).filter(x => x.a > .004 || x.z > .004), dire = x => Math.abs(x.ha) < Math.max(5, surface * .003) ? 'stable' : `${x.ha > 0 ? '+' : '−'} ${nombre(Math.round(Math.abs(x.ha)))} ha`;
+      html = `<p>${esc(c.nom)}, de 1990 à 2018 :</p><ul class="barres">${L.map((x, i) => `<li class="moi" style="--v:${x.z};--i:${i}"><span>${x.nom}<small class="doux"> ${Math.round(x.a * 100)} % puis ${Math.round(x.z * 100)} %</small></span><b>${dire(x)}</b></li>`).join('')}</ul><p class="source">Un hectare (ha), c’est 100 m sur 100 m. Relevé européen par satellite, qui ignore les zones de moins de 25 hectares : une petite construction n’y apparaît pas, et la méthode a un peu changé entre les deux dates. Source : CORINE Land Cover, ministère de l’Écologie.</p>`;
+    }
+  } catch { html = '<p class="panne">L’IGN ne répond pas. <button type="button" class="lien" data-sols>Réessayer</button></p>'; }
+  if (moi === ici) z.innerHTML = html;
+}
+$('t-change').addEventListener('click', e => { if (e.target.closest('[data-sols]')) lireSols(); });
 
 // ── la météo d'un jour passé ──
 $('t-meteo-form').addEventListener('submit', async e => {

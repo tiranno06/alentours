@@ -154,3 +154,4 @@ summary { display: flex; align-items: center; justify-content: space-between; mi
 #manette { position: fixed; z-index: 12; right: var(--marge); bottom: calc(var(--marge) + 10px); display: grid; grid-template: '. h .' 'g b d' / 58px 58px 58px; gap: 6px; } #manette button { height: 58px; padding: 0; border-radius: 18px; background: var(--verre); touch-action: none; user-select: none; -webkit-user-select: none; } #manette [data-k=h] { grid-area: h; } #manette [data-k=g] { grid-area: g; } #manette [data-k=b] { grid-area: b; } #manette [data-k=d] { grid-area: d; }
 @media (max-width: 900px) and (min-width: 761px) { #outil { width: 340px; } }
 @media (max-width: 760px) { #outil { top: auto; right: var(--marge); width: auto; bottom: max(var(--marge), env(safe-area-inset-bottom)); max-height: 46dvh; border-radius: 22px; padding: 1rem; } #manette { bottom: calc(46dvh + 22px); } }
+#t-change .barres small { display: block; font-weight: 500; }
