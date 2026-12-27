@@ -6,8 +6,9 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes, scryptSync, createCipheriv, createDecipheriv } from 'node:crypto';
 const dos = process.argv[2], enc = process.env.CLE_ENC || new URL('cle.enc', import.meta.url).pathname, mot = (process.env.MOT_DE_PASSE_APPLI || '').trim();
 const stop = t => { console.error('❌ ' + t); process.exit(1); };
-if (!dos) stop('il manque le dossier'); if (mot.length < 20) stop('MOT_DE_PASSE_APPLI doit avoir au moins 20 caractères (le fichier chiffré est public).');
-const derive = sel => scryptSync(mot, sel, 32, { N: 2 ** 17, r: 8, p: 1, maxmem: 2 ** 28 });
+if (!dos) stop('il manque le dossier'); if (!mot) stop('le secret MOT_DE_PASSE_APPLI est vide ou absent.');
+// Longueur libre (choix du propriétaire, 27/12/2026) : chaque essai pour deviner le mot de passe coûte donc 1 Go de mémoire et quelques secondes.
+const derive = sel => scryptSync(mot, sel, 32, { N: 2 ** 20, r: 8, p: 1, maxmem: 2 ** 31 });
 if (existsSync(enc)) {
   const [sel, iv, sceau, corps] = readFileSync(enc, 'utf8').trim().split('.').map(x => Buffer.from(x, 'base64')); let o;
   try { const d = createDecipheriv('aes-256-gcm', derive(sel), iv, { authTagLength: 16 }); d.setAuthTag(sceau); o = JSON.parse(Buffer.concat([d.update(corps), d.final()])); }
