@@ -219,8 +219,11 @@ const enTexte = b => new Promise((ok, ko) => { const r = new FileReader(); r.onl
 function enImage(t) { const [tete, corps] = t.split(','), o = Uint8Array.from(atob(corps), c => c.charCodeAt(0)); return new Blob([o], { type: tete.slice(5).split(';')[0] }); }
 async function exporter() {
   const carnet = await Promise.all(Object.values(E.carnet).map(async x => ({ ...x, photos: await Promise.all((x.photos || []).map(enTexte)) })));
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ site: 'alentours', version: 1, carnet })], { type: 'application/json' }));
-  a.download = 'alentours-' + new Date().toLocaleDateString('sv-SE') + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  const nom = 'alentours-' + new Date().toLocaleDateString('sv-SE') + '.json', texte = JSON.stringify({ site: 'alentours', version: 1, carnet });
+  if (window.AppAlentours) { // application Android : elle range le fichier elle-même
+    $('alerte').textContent = window.AppAlentours.enregistrer(nom, texte) ? 'Sauvegarde rangée dans les Téléchargements du téléphone. Elle contient tes notes et tes photos.' : 'La sauvegarde n’a pas pu être écrite.'; return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([texte], { type: 'application/json' })); a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   $('alerte').textContent = 'Sauvegarde prête. Elle contient tes notes et tes photos : range-la dans un endroit privé.';
 }
 async function importer(fichier) {

@@ -1,5 +1,5 @@
 // L'endroit choisi (commun à tous les onglets) et la navigation.
-import { esc } from './calculs.js';
+import { esc, classerEndroits } from './calculs.js';
 import { lire, JOUR } from './reseau.js';
 import { nettoyerCopies } from './reserve.js';
 import * as S from './sources.js';
@@ -38,14 +38,20 @@ function proposer(L) {
   $('propositions').innerHTML = L.map((x, i) => `<li><button type="button" data-i="${i}"><b>${esc(x.nom)}</b> <span>${esc(x.detail)}</span></button></li>`).join('');
   $('propositions').hidden = !L.length;
 }
+// Une commune est centrée sur sa mairie : le milieu de son territoire tombe souvent dans les champs.
+async function retenir(x) {
+  const moi = ++saisie; let { la, lo } = x; proposer([]);
+  if (x.code) try { const c = (await lire(S.mairie(x.code), { attente: 3000 })).donnees.mairie?.coordinates; if (c) [lo, la] = c; } catch { /* le milieu de la commune convient */ }
+  if (moi === saisie) choisir({ la, lo, nom: x.nom });
+}
 async function chercher(texte, prendre) {
   const moi = ++saisie; texte = texte.trim();
   if (texte.length < 3) { proposer([]); if (prendre) dire('Écris au moins trois lettres.'); return; }
   try {
-    const { donnees } = await lire(S.chercherEndroit(texte), { duree: 30 * JOUR, attente: 8000 });
-    if (moi !== saisie) return;
-    const L = (donnees.features || []).map(f => ({ nom: f.properties.label, detail: f.properties.context || '', lo: f.geometry.coordinates[0], la: f.geometry.coordinates[1] }));
-    if (prendre && L[0]) return choisir({ la: L[0].la, lo: L[0].lo, nom: L[0].nom });
+    const R = await Promise.allSettled(S.chercherEndroit(texte).map(u => lire(u, { duree: 30 * JOUR, attente: 8000 })));
+    if (moi !== saisie) return; if (R.every(r => r.status === 'rejected')) throw new Error('recherche');
+    const L = classerEndroits(R.map(r => r.value?.donnees.features || []), texte);
+    if (prendre && L[0]) return retenir(L[0]);
     proposer(L); dire(L.length ? '' : 'Aucun endroit trouvé en France avec ce nom.');
   } catch { if (moi === saisie) dire('La recherche ne répond pas. Réessaie dans un instant, ou déplace la carte.'); }
 }
@@ -54,7 +60,7 @@ let minuterie;
 $('q').addEventListener('input', e => { clearTimeout(minuterie); minuterie = setTimeout(() => chercher(e.target.value, false), 300); });
 $('q').addEventListener('focus', e => e.target.select());
 $('recherche').addEventListener('submit', e => { e.preventDefault(); clearTimeout(minuterie); chercher($('q').value, true); });
-$('propositions').addEventListener('click', e => { const x = propositions[e.target.closest('button')?.dataset.i]; if (x) choisir({ la: x.la, lo: x.lo, nom: x.nom }); });
+$('propositions').addEventListener('click', e => { const x = propositions[e.target.closest('button')?.dataset.i]; if (x) retenir(x); });
 document.addEventListener('click', e => { if (!e.target.closest('#recherche')) proposer([]); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') proposer([]); });
 
@@ -99,3 +105,6 @@ if (endroit) { $('q').value = endroit.nom; voyager(endroit, explorer.rayon(), tr
 explorer.pret().then(afficherOnglet);
 nettoyerCopies();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+// L'application Android se propose seulement sur un téléphone Android, et si elle est en ligne.
+if (/Android/.test(navigator.userAgent) && !window.AppAlentours) fetch('application/version.json').then(r => { $('application').hidden = !r.ok; }).catch(() => {});

@@ -1,0 +1,74 @@
+name: Application Android
+# À chaque changement de l'application : essai sur un téléphone simulé, fabrication, signature, mise en ligne. Les téléphones la prennent ensuite tout seuls.
+# Il faut un secret MOT_DE_PASSE_APPLI (Settings › Secrets and variables › Actions) : il protège la clé de signature (android/cle.mjs).
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '!android/cle.enc', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: android
+jobs:
+  essai:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Outils officiels d'Android
+        run: |
+          [ -d "$ANDROID_HOME/build-tools/35.0.0" ] && [ -f "$ANDROID_HOME/platforms/android-35/android.jar" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+      - name: Essai sur un téléphone simulé
+        run: |
+          sudo chmod 666 /dev/kvm
+          export PATH="${JAVA_HOME_17_X64:-$JAVA_HOME}/bin:$PATH"
+          android/essai.sh essai
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: captures
+          path: essai
+          retention-days: 5
+  fabriquer:
+    needs: essai
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      - name: Outils officiels d'Android
+        run: |
+          [ -d "$ANDROID_HOME/build-tools/35.0.0" ] && [ -f "$ANDROID_HOME/platforms/android-35/android.jar" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+      - name: Fabrication et signature
+        env:
+          MOT_DE_PASSE_APPLI: ${{ secrets.MOT_DE_PASSE_APPLI }}
+          N: ${{ github.run_number }}
+        run: |
+          export PATH="${JAVA_HOME_17_X64:-$JAVA_HOME}/bin:$PATH"
+          D=$(mktemp -d)
+          trap 'rm -rf "$D"' EXIT
+          node android/cle.mjs "$D"
+          CLE_MDP=$(cat "$D/mdp.txt")
+          export CLE_MDP
+          android/construire.sh application/alentours.apk "$D/cle.p12" "$N"
+          echo "{\"numero\":$N,\"nom\":\"1.$N\"}" > application/version.json
+      - name: Mise en ligne
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add android/cle.enc application
+          git commit -m "Application Android : version 1.${{ github.run_number }}"
+          git pull -q --rebase origin main
+          git push
+          gh api -X POST "repos/${{ github.repository }}/pages/builds" > /dev/null # un envoi fait par la tâche ne met pas le site à jour tout seul
