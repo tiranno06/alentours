@@ -155,3 +155,4 @@ summary { display: flex; align-items: center; justify-content: space-between; mi
 @media (max-width: 900px) and (min-width: 761px) { #outil { width: 340px; } }
 @media (max-width: 760px) { #outil { top: auto; right: var(--marge); width: auto; bottom: max(var(--marge), env(safe-area-inset-bottom)); max-height: 46dvh; border-radius: 22px; padding: 1rem; } #manette { bottom: calc(46dvh + 22px); } }
 #t-change .barres small { display: block; font-weight: 500; }
+@media (max-width: 760px) { body[data-panneau=grand]:not(.accueil) .vues { opacity: 0; visibility: hidden; } }
