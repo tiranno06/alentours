@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; img-src 'self' data: blob: https://data.geopf.fr https://commons.wikimedia.org https://upload.wikimedia.org; connect-src 'self' https://data.geopf.fr https://geo.api.gouv.fr https://api.met.no https://tabular-api.data.gouv.fr https://fr.wikipedia.org https://hubeau.eaufrance.fr https://data.economie.gouv.fr">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; img-src 'self' data: blob: https://data.geopf.fr https://commons.wikimedia.org https://upload.wikimedia.org https://inaturalist-open-data.s3.amazonaws.com https://static.inaturalist.org; connect-src 'self' https://data.geopf.fr https://geo.api.gouv.fr https://api.met.no https://tabular-api.data.gouv.fr https://fr.wikipedia.org https://hubeau.eaufrance.fr https://data.economie.gouv.fr https://api.wheretheiss.at https://services.swpc.noaa.gov https://www.seismicportal.eu https://api.inaturalist.org https://archive-api.open-meteo.com">
 <title>Alentours : que se cache-t-il près d’ici ?</title>
 <meta name="description" content="Vole de l’espace jusqu’au relief de n’importe quel endroit de France : châteaux, ruines, grottes et points de vue.">
 <meta name="theme-color" content="#030509">
@@ -33,6 +33,7 @@
   <div role="group" aria-label="Type de vue"><button type="button" data-vue="relief">Relief</button><button type="button" data-vue="plan">Plan</button><button type="button" data-vue="photo">Vue du ciel</button></div>
   <div class="gestes"><button type="button" data-zoom="+" aria-label="Rapprocher">+</button><button type="button" data-zoom="-" aria-label="Éloigner">−</button><button type="button" data-centrer>Centrer</button></div>
 </div>
+<div id="rideau" hidden><input type="range" min="0" max="100" value="50" aria-label="Déplacer le rideau entre avant et aujourd’hui"><i></i><span class="g"></span><span class="d">Aujourd’hui</span></div>
 <button type="button" id="chercher-ici" hidden>Chercher autour d’ici</button>
 <main id="panneau">
   <button type="button" id="poignee"></button>
@@ -80,15 +81,28 @@
     </section>
     <section id="vue-ciel" aria-label="Ciel et nature" hidden>
       <h1>Ce soir, lève les yeux</h1>
-      <p class="bientot">Cet onglet reste à construire. Il dira quoi regarder ce soir : la lune, les planètes, la station spatiale, les aurores, et les séismes récents. Les étoiles affichées ici sont un décor, pas une carte du ciel.</p>
+      <div id="n-soir" class="bloc"></div>
+      <button type="button" id="viser-ciel">Reconnaître le ciel avec mon téléphone</button>
+      <h2>Les planètes</h2><div class="bloc" id="n-planetes"></div>
+      <h2>La station spatiale</h2><div class="bloc" id="n-station"></div>
+      <h2>Les aurores boréales</h2><div class="bloc" id="n-aurores"></div>
+      <h2>Les prochains rendez-vous</h2><div class="bloc" id="n-calendrier"></div>
+      <h2>La nature du mois</h2><div class="bloc" id="n-especes"></div>
+      <h2>Les séismes autour</h2><div class="bloc" id="n-seismes"></div>
     </section>
     <section id="vue-temps" aria-label="Remonter le temps" hidden>
       <h1>Le même endroit, avant</h1>
       <p>Choisis une époque : l’image d’alors recouvre le relief d’aujourd’hui.</p>
       <div id="epoques" role="group" aria-label="Époque"></div>
       <p id="epoque-etat" role="status"></p>
+      <div class="choix"><button type="button" id="avant-apres" aria-pressed="false">Avant / après</button><button type="button" id="film" aria-pressed="false">Voir le film</button></div>
+      <h2>L’âge des bâtiments</h2><div class="bloc" id="t-ages"></div>
+      <h2>Quel temps faisait-il ?</h2>
+      <p>Choisis une date, par exemple une naissance ou un mariage.</p>
+      <form id="t-meteo-form"><label>Date <input type="date" id="t-date" min="1940-01-01"></label> <button type="submit">Voir</button></form>
+      <div class="bloc" id="t-meteo" role="status"></div>
     </section>
-    <footer>Sources : IGN, NASA (la Terre), ministère de la Culture (base Mérimée), Wikidata, Wikipédia, Wikimedia Commons, institut météorologique norvégien (MET Norway), Hub’Eau, data.gouv.fr, ministère de l’Économie. Seul l’endroit cherché leur est envoyé.</footer>
+    <footer>Sources : IGN, NASA (la Terre), ministère de la Culture (base Mérimée), Wikidata, Wikipédia, Wikimedia Commons, institut météorologique norvégien (MET Norway), Hub’Eau, data.gouv.fr, ministère de l’Économie, iNaturalist, NOAA (aurores), CSEM (séismes), Where the ISS at, Open-Meteo. Lune : Gregory H. Revera, CC BY-SA 3.0. Étoiles : d3-celestial. Seul l’endroit cherché leur est envoyé.</footer>
   </div>
 </main>
 <nav aria-label="Onglets"><u></u><a href="#explorer">Explorer</a><a href="#commune">Ma commune</a><a href="#ciel">Ciel et nature</a><a href="#temps">Remonter le temps</a></nav>
@@ -104,6 +118,7 @@
     <p id="fiche-alerte" class="panne" role="alert"></p>
   </section>
 </dialog>
+<dialog id="viseur" aria-label="Le ciel au-dessus de toi"><canvas></canvas><p></p><button type="button">Fermer</button></dialog>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

@@ -47,7 +47,7 @@ export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }
   // (photo : 20 cm par point ; hauteurs : 50 cm). « seuil » : distance de la vue, en km, sous laquelle le carré est chargé.
   const FINS = [{ km: 4.7, n: 320, px: 2048, seuil: 90 }, { km: 1.25, n: 512, px: 2048, seuil: 9 }, { km: .5, n: 500, px: 2500, seuil: 2.6 }, { km: .2, n: 400, px: 1000, seuil: .9 }], N = [], charges = [];
   const econome = !!navigator.connection?.saveData, tous = () => [A, ...N].filter(Boolean);
-  const U = { foyer: { value: new Q.Vector2() }, rv: { value: 0 } }; // l'époque nouvelle s'étend en cercle autour du point regardé
+  const U = { foyer: { value: new Q.Vector2() }, rv: { value: 0 }, rideau: { value: -1 } }; // l'époque nouvelle s'étend en cercle autour du point regardé
   const place = (la, lo) => { const cs = Math.cos(centre.la * rad); return [(lo - centre.lo) * rad * 6378.137 * cs, -(my(la) - my(centre.la)) * cs]; };
   function hauteurDans(D, x, z) { if (!D) return null; const n = D.n, i = ((x - D.x) / D.t + .5) * (n - 1), j = ((z - D.z) / D.t + .5) * (n - 1); if (i < 0 || j < 0 || i > n - 1 || j > n - 1) return null; const a = Math.min(n - 2, i | 0), b = Math.min(n - 2, j | 0), u = i - a, v = j - b, H = D.H; return mel(mel(H[b * n + a], H[b * n + a + 1], u), mel(H[(b + 1) * n + a], H[(b + 1) * n + a + 1], u), v); }
   const hauteur = (x, z) => { for (let i = N.length - 1; i >= 0; i--) { const h = hauteurDans(N[i], x, z); if (h !== null) return h; } return hauteurDans(A, x, z) ?? A?.plancher ?? 0; };
@@ -91,11 +91,11 @@ export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }
       h.vertexShader = 'attribute float hp,mur;uniform float pousse;varying vec3 sol;varying float fm;\n' + h.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed=vec3(position);transformed.y=mix(hp,position.y,pousse);sol=transformed;fm=mur;');
       // La photo est prise du ciel : sur une pente raide elle s'étire, on l'adoucit. « fm » : 0 le sol, 1 près d'un bâtiment, 2 à 3 un mur (du bas vers le haut).
       // Un mur prend une couleur unie : celle, moyenne, de son bâtiment, éclaircie. Les vraies façades ne sont pas photographiées.
-      h.fragmentShader = `uniform sampler2D p0,mB;uniform vec2 foyer,autre;uniform float rv,murs;uniform vec3 trou;varying vec3 sol;varying float fm;
+      h.fragmentShader = `uniform sampler2D p0,mB;uniform vec2 foyer,autre;uniform float rv,murs,rideau;uniform vec3 trou;varying vec3 sol;varying float fm;
         vec4 lue(sampler2D s,vec2 p,float raide){vec4 a=texture2D(s,p);if(raide<=0.)return a;vec4 b=texture2D(s,p,fm>.5?5.:3.5);vec3 m=mix(b.rgb,vec3(.80,.765,.70),.68)*(fm>1.5?mix(.74,1.,clamp(fm-2.,0.,1.)):.86);return vec4(mix(a.rgb,mix(b.rgb,m,smoothstep(.3,.9,fm)),raide),a.a);}
         ` + h.fragmentShader.replace('#include <map_fragment>', `if(abs(sol.x-trou.x)<trou.z&&abs(sol.z-trou.y)<trou.z)discard;
         vec3 fn=normalize(cross(dFdx(sol),dFdy(sol)));float raide=fm>1.5?1.:murs*(1.-smoothstep(.3,.62,abs(fn.y)));
-        float kk=rv>0.?1.-smoothstep(rv*.9,rv,distance(sol.xz,foyer)):0.;vec4 c0=lue(p0,vUv,raide);c0.rgb=mix(c0.rgb,vec3(.33,.37,.376),smoothstep(.88,.99,min(c0.r,min(c0.g,c0.b)))*(1.-murs));
+        float kk=rideau>=0.?step(gl_FragCoord.x,rideau):rv>0.?1.-smoothstep(rv*.9,rv,distance(sol.xz,foyer)):0.;vec4 c0=lue(p0,vUv,raide);c0.rgb=mix(c0.rgb,vec3(.33,.37,.376),smoothstep(.88,.99,min(c0.r,min(c0.g,c0.b)))*(1.-murs));
         vec4 ca=lue(map,vUv,raide),cb=lue(mB,vUv,raide);vec4 cc=mix(mix(c0,ca,ca.a*autre.x),mix(c0,cb,cb.a*autre.y),kk);cc.a=1.;cc.rgb+=vec3(1.,.92,.75)*kk*(1.-kk)*3.;diffuseColor*=mapTexelToLinear(cc);`);
     };
     const o = new Q.Mesh(g, m); o.frustumCulled = false; pres.add(o);
@@ -184,7 +184,15 @@ export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }
     if (!T.includes(true)) return T.includes(null) ? 'panne' : 'vide';
     U.foyer.value.set(V.x, V.z); // chaque carré garde sa photo d'aujourd'hui si l'époque lui manque
     for (const d of D) { if (U.rv.value > 0) d.m.map = d.u.mB.value; d.u.mB.value = d.epoques[i] || d.photo; }
-    U.rv.value = silence || calme ? 1e4 : .001; epoque = i; reveiller(); return 'ok';
+    U.rv.value = silence || calme ? 1e4 : .001; epoque = i; if (partage !== null) rideau(partage); reveiller(); return 'ok';
+  }
+
+  // Avant / après : l'époque choisie à gauche du rideau, aujourd'hui à droite. « part » : place du rideau dans l'image, de 0 à 1.
+  let partage = null;
+  function rideau(part) {
+    const avant = partage; partage = part; U.rideau.value = part === null ? -1 : part * R.domElement.width; reveiller();
+    if (part === null) { if (avant !== null) for (const d of tous()) d.m.map = d.epoques[epoque] || d.photo; return; }
+    U.rv.value = 0; for (const d of tous()) { d.m.map = d.photo; d.u.mB.value = d.epoques[epoque] || d.photo; }
   }
 
   // ── caméra et voyages ──
@@ -292,7 +300,7 @@ export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }
   }
   addEventListener('pointerdown', () => reveiller());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) reveiller(); });
-  function taille() { L = toile.clientWidth || 1; H = toile.clientHeight || 1; R.setSize(L, H, false); cam.aspect = L / H; cam.fov = H > L ? 46 : 40; reveiller(); }
+  function taille() { L = toile.clientWidth || 1; H = toile.clientHeight || 1; R.setSize(L, H, false); cam.aspect = L / H; cam.fov = H > L ? 46 : 40; if (partage !== null) rideau(partage); reveiller(); }
   new ResizeObserver(taille).observe(toile);
   toile.addEventListener('webglcontextlost', e => { e.preventDefault(); surEtat('perdue'); });
 
@@ -318,7 +326,7 @@ export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }
     rayon(km) { if (centre && A && largeur(km) > A.km + .1) chargerGrand(km); },
     ambiance(o) { if (o === ambiance) return; ambiance = o; zoom = 1; tire.b = 0; if (o !== 'temps' && epoque) changerEpoque(0); bientot(); reveiller(); },
     lieux(l, noms) { liste = l; for (const [id, b] of boites) if (!noms.includes(id)) { b.remove(); boites.delete(id); } nommes = noms; reperer(); },
-    nbLieux: () => liste.length, epoque: changerEpoque, rapprocher, reveiller, marge(g, b) { marge = { gauche: g, bas: b }; reveiller(); }, pause(p) { pause = p; if (!p) { taille(); } },
+    nbLieux: () => liste.length, epoque: changerEpoque, rideau, rapprocher, reveiller, marge(g, b) { marge = { gauche: g, bas: b }; reveiller(); }, pause(p) { pause = p; if (!p) { taille(); } },
   };
   return api;
 }

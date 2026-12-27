@@ -5,10 +5,12 @@ import { nettoyerCopies } from './reserve.js';
 import * as S from './sources.js';
 import * as explorer from './explorer.js';
 import * as commune from './commune.js';
-import { V, dire, voyager, versEspace, changerAmbiance, changerVue, mesurer } from './vue.js';
+import * as ciel from './ciel.js';
+import * as temps from './temps.js';
+import { dire, voyager, versEspace, changerAmbiance, mesurer } from './vue.js';
 
 const $ = id => document.getElementById(id);
-const ONGLETS = ['explorer', 'commune', 'ciel', 'temps'], MODULES = { explorer, commune };
+const ONGLETS = ['explorer', 'commune', 'ciel', 'temps'], MODULES = { explorer, commune, ciel, temps };
 let endroit = null, propositions = [], saisie = 0;
 
 try { const e = JSON.parse(localStorage.getItem('alentours_endroit')); if (Number.isFinite(e?.la) && Number.isFinite(e?.lo)) endroit = { la: e.la, lo: e.lo, nom: String(e.nom || '') }; } catch { /* premier passage */ }
@@ -21,7 +23,7 @@ function afficherOnglet() {
   document.querySelectorAll('nav a').forEach(a => a.hash.slice(1) === actif ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   document.querySelector('nav u').style.transform = `translateX(${ONGLETS.indexOf(actif) * 100}%)`;
   animerTitre(document.querySelector(vide ? '#accueil h1' : '#vue-' + actif + ' h1'));
-  document.querySelector('.defile').scrollTop = 0; changerAmbiance(actif); if (actif !== 'temps') peindreEpoques(0);
+  document.querySelector('.defile').scrollTop = 0; changerAmbiance(actif); if (actif !== 'temps') temps.quitter();
   MODULES[actif]?.montrer(endroit); mesurer();
 }
 function animerTitre(h) { // chaque mot arrive l'un après l'autre
@@ -85,20 +87,6 @@ $('espace').addEventListener('click', () => {
 document.addEventListener('carnet-ouvert', afficherOnglet);
 const nommerCommune = nom => { $('commune-nom').textContent = nom ? nom + ', à la loupe' : 'Ta commune à la loupe'; };
 document.addEventListener('commune-connue', e => nommerCommune(e.detail));
-
-// ── les époques ──
-const DETAILS = ['photo aérienne', 'photo aérienne', 'carte d’état-major', 'carte de Cassini'];
-$('epoques').innerHTML = S.EPOQUES.map(([nom], i) => `<button type="button" data-epoque="${i}">${nom}<small>${DETAILS[i]}</small></button>`).join('');
-let demandeEpoque = 0;
-function peindreEpoques(i, texte = '') { document.querySelectorAll('[data-epoque]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.epoque === i)); $('epoque-etat').textContent = texte; }
-$('epoques').addEventListener('click', async e => {
-  const b = e.target.closest('button'); if (!b) return; const i = +b.dataset.epoque, moi = ++demandeEpoque;
-  if (!V.scene) return peindreEpoques(0, 'Les époques ont besoin de la vue en relief, que cet appareil n’affiche pas.');
-  if (V.mode !== 'relief') changerVue('relief');
-  const avant = V.scene.etat().epoque; peindreEpoques(i, 'Chargement…'); const r = await V.scene.epoque(i);
-  if (moi !== demandeEpoque || r === 'ancien' || ongletActif() !== 'temps') return;
-  peindreEpoques(r === 'ok' ? i : avant, { ok: '', attente: 'Le relief arrive. Réessaie dans un instant.', vide: 'L’IGN n’a pas d’image de cette époque ici.', panne: 'L’IGN ne répond pas. Réessaie dans un instant.' }[r]);
-});
 
 addEventListener('hashchange', afficherOnglet);
 if (endroit) { $('q').value = endroit.nom; voyager(endroit, explorer.rayon(), true); }

@@ -195,3 +195,27 @@ export function classerEndroits([adresses, communes, lieux], texte) {
   }
   return T.sort((a, b) => b.note - a.note).filter(x => { const c = sansAccent(x.nom) + '|' + x.la.toFixed(2) + x.lo.toFixed(2); return !vus.has(c) && vus.add(c); }).slice(0, 7).map(({ note, ...x }) => x);
 }
+
+// ── remonter le temps ──
+export function ages(F) { // bâtiments par période de construction
+  const L = F.map(f => parseInt(String(f.properties?.date_d_apparition || '').slice(0, 4), 10)).filter(a => a > 1000 && a < 2100).sort((a, b) => a - b), T = [['Avant 1900', 0, 1900], ['1900 à 1944', 1900, 1945], ['1945 à 1974', 1945, 1975], ['1975 à 1999', 1975, 2000], ['Depuis 2000', 2000, 3000]];
+  return { total: F.length, dates: L.length, milieu: L[L.length >> 1], tranches: T.map(([nom, a, b]) => ({ nom, n: L.filter(x => x >= a && x < b).length })) };
+}
+export function tempsPasse(j) {
+  const d = j?.daily, v = k => d?.[k]?.[0], max = v('temperature_2m_max'); if (!Number.isFinite(max)) return null;
+  const pluie = Math.round((v('precipitation_sum') || 0) * 10) / 10, neige = Math.round((v('snowfall_sum') || 0) * 10) / 10, soleil = (v('sunshine_duration') || 0) / 3600;
+  const ciel = neige >= 1 ? 'Il neigeait' : pluie >= 10 ? 'Il pleuvait beaucoup' : pluie >= 1 ? 'Il a plu' : soleil >= 6 ? 'Il faisait beau' : soleil >= 2 ? 'Soleil et nuages' : 'Il faisait gris';
+  return { max: Math.round(max), min: Math.round(v('temperature_2m_min')), pluie, neige, mot: ciel + (max >= 30 ? ', et très chaud' : max <= 2 ? ', et très froid' : '') };
+}
+
+// ── ciel et nature ──
+export function lireSeismes(j, la, lo) {
+  return (j?.features || []).filter(f => f.properties?.evtype === 'ke' && Number.isFinite(f.properties.mag)).map(f => ({ mag: f.properties.mag, quand: new Date(f.properties.time), distance: distance(la, lo, f.properties.lat, f.properties.lon), la: f.properties.lat, lo: f.properties.lon })).sort((a, b) => b.quand - a.quand);
+}
+const GROUPES = { Aves: 'Oiseaux', Mammalia: 'Mammifères', Reptilia: 'Reptiles', Amphibia: 'Grenouilles et salamandres', Insecta: 'Insectes', Arachnida: 'Araignées', Plantae: 'Plantes', Fungi: 'Champignons', Mollusca: 'Escargots et coquillages', Actinopterygii: 'Poissons' };
+export function lireEspeces(j) { // seules les photos sous licence libre sont montrées
+  return (j?.results || []).filter(r => r.taxon?.preferred_common_name).map(r => ({ id: r.taxon.id, nom: majuscule(r.taxon.preferred_common_name), latin: r.taxon.name, n: r.count, groupe: GROUPES[r.taxon.iconic_taxon_name] || 'Autres', photo: r.taxon.default_photo?.license_code ? r.taxon.default_photo.medium_url : '', credit: r.taxon.default_photo?.attribution || '' }));
+}
+export function lireAurores(j, maintenant) { // plus fort indice Kp annoncé pour les 3 jours à venir
+  const L = (Array.isArray(j) ? j : []).map(x => ({ t: new Date(x.time_tag + 'Z'), kp: +x.kp })).filter(x => Number.isFinite(x.kp) && +x.t > +maintenant - 108e5); return L.length ? L.reduce((a, b) => b.kp > a.kp ? b : a) : null;
+}

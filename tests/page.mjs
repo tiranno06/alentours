@@ -19,7 +19,7 @@ async function ouvrir(taille, regle = {}) {
   p.on('pageerror', e => erreurs.push(e.message));
   await p.route(/^https:|\/donnees\//, async r => {
     const u = decodeURIComponent(r.request().url()), json = (j, s = 200) => r.fulfill({ status: s, json: j, headers: { 'access-control-allow-origin': '*' } });
-    if (u.includes('/donnees/')) return json(MONUMENTS[u.split('/').pop().replace('.json', '')]);
+    if (u.includes('/donnees/ciel/')) return r.continue(); if (u.includes('/donnees/')) return json(MONUMENTS[u.split('/').pop().replace('.json', '')]);
     if (u.includes('geocodage')) { const [n, c2] = Object.entries(VILLES).find(([n]) => u.includes(n)) || []; return json({ features: n ? [{ geometry: { coordinates: c2 }, properties: { label: n, context: 'Essai' } }] : [] }); }
     if (u.includes('/wms-r')) { // faux relief : une bosse, et une image quelconque
       if (!regle.relief) return r.abort();
@@ -33,11 +33,17 @@ async function ouvrir(taille, regle = {}) {
     if (u.includes('fields=nom,contour')) return json([{ nom: 'Alpha', contour: { type: 'Polygon', coordinates: [[[5.45, 47.45], [5.55, 47.45], [5.55, 47.55], [5.45, 47.55], [5.45, 47.45]]] } }]);
     if (u.includes('/wfs')) {
       if (regle.panneIgn) return json({}, 500);
+      if (u.includes('date_d_apparition')) return json({ features: Array.from({ length: 30 }, (_, i) => ({ properties: { date_d_apparition: i < 20 ? '1880-01-01Z' : '1965-01-01Z' } })) });
       if (!u.includes('zone_d_activite')) return json({ features: [] });
       const beta = u.includes('46.'); if (!beta && regle.lent) await new Promise(x => setTimeout(x, 1500));
       return json({ features: [beta ? lieu('B', 'Belvédère Beta', 2.5, 46.5) : lieu('A', 'Belvédère Alpha', 5.5, 47.5)] }).catch(() => {});
     }
     if (u.includes('met.no')) return regle.panneMeteo ? json({}, 503) : json({ properties: { timeseries: Array.from({ length: 60 }, (_, h) => ({ time: new Date(Date.now() + h * 36e5).toISOString(), data: { instant: { details: { air_temperature: 12, wind_speed: 1, cloud_area_fraction: 10 } }, next_1_hours: { details: { precipitation_amount: 0 } } } })) } });
+    if (u.includes('wheretheiss')) return regle.panneCiel ? json({}, 500) : json({ line1: '1 25544U 98067A   26360.66968306  .00005637  00000+0  10664-3 0  9991', line2: '2 25544  51.6322  67.3895 0006565 170.3643 189.7473 15.50007816601598' });
+    if (u.includes('swpc.noaa')) return regle.panneCiel ? json({}, 500) : json([{ time_tag: new Date().toISOString().slice(0, 19), kp: 8.33, observed: 'predicted' }]);
+    if (u.includes('seismicportal')) return json({ features: [{ properties: { evtype: 'ke', mag: 2.6, time: new Date().toISOString(), lat: 47.6, lon: 5.6 } }, { properties: { evtype: 'km', mag: 4, time: new Date().toISOString(), lat: 47.6, lon: 5.6 } }] });
+    if (u.includes('inaturalist.org/v1')) return json({ results: [{ count: 5, taxon: { id: 1, name: 'Erithacus rubecula', preferred_common_name: 'rouge-gorge <b>', iconic_taxon_name: 'Aves' } }, { count: 2, taxon: { id: 2, name: 'Amanita muscaria', preferred_common_name: 'amanite tue-mouches', iconic_taxon_name: 'Fungi' } }] });
+    if (u.includes('archive-api')) return regle.quota ? json({}, 429) : json({ daily: { temperature_2m_max: [31.2], temperature_2m_min: [17.8], precipitation_sum: [0], snowfall_sum: [0], sunshine_duration: [36000] } });
     if (u.includes('page/summary')) return json({ extract: 'Histoire du château.' });
     if (u.includes('tabular-api')) return json({ data: [{ Siecle_de_la_campagne_principale_de_construction: '15e siècle' }] });
     return r.abort();
@@ -89,9 +95,10 @@ const ESSAIS = {
     await p.evaluate(async () => { window.vue = (await import('/js/vue.js')).V; }); // une attente « async » serait toujours vraie
     await p.waitForFunction(() => window.vue.scene.etat().sol.every(Boolean), null, { timeout: 20000 });
     await p.click('nav a[href="#commune"]'); await p.waitForSelector('text=Alpha, à la loupe');
-    await p.click('nav a[href="#temps"]'); await p.click('[data-epoque="2"]'); await p.waitForFunction(() => window.vue.scene.etat().epoque === 2);
-    await p.click('[data-epoque="3"]'); await p.waitForSelector('text=pas d’image de cette époque'); assert.equal(await p.getAttribute('[data-epoque="2"]', 'aria-pressed'), 'true');
-    await p.click('nav a[href="#explorer"]'); await p.waitForFunction(() => window.vue.scene.etat().epoque === 0);
+    await p.click('nav a[href="#temps"]'); await p.click('[data-epoque="6"]'); await p.waitForFunction(() => window.vue.scene.etat().epoque === 6);
+    await p.click('[data-epoque="7"]'); await p.waitForSelector('text=pas d’image de cette époque'); assert.equal(await p.getAttribute('[data-epoque="6"]', 'aria-pressed'), 'true');
+    await p.click('#avant-apres'); await p.waitForSelector('#rideau:not([hidden])'); assert.equal(await p.textContent('#rideau .g'), '1820-1866'); await p.fill('#rideau input', '20'); await p.click('#avant-apres'); assert.ok(!await p.isVisible('#rideau')); await p.click('#avant-apres');
+    await p.click('nav a[href="#explorer"]'); await p.waitForFunction(() => window.vue.scene.etat().epoque === 0); assert.ok(!await p.isVisible('#rideau'));
     await p.click('#espace'); await p.waitForSelector('#accueil h1'); assert.deepEqual(erreurs, []);
   },
   async 'appareil sans 3D : le plan prend la place'() {
@@ -103,6 +110,15 @@ const ESSAIS = {
     await p.waitForSelector('text=Le seul contrôle respecte les limites'); await p.waitForSelector('text=Voisine <b>'); await p.waitForSelector('text=moyenne : 560'); assert.match(await p.textContent('#commune-chiffres'), /1.000 habitants, 10 km², 100 habitants/); assert.ok(await dansLaPage(p));
     await aller('Beta'); await p.waitForSelector('text=L’Alsace, la Moselle et Mayotte'); assert.match(await p.textContent('#commune-chiffres'), /1 habitant,/); assert.deepEqual(erreurs, []);
     const b = await ouvrir(PC, { sans3D: true, panneEau: true }); await b.aller('Alpha'); await b.p.click('nav a[href="#commune"]'); await b.p.waitForSelector('text=Hub’Eau ne répond pas'); await b.p.waitForSelector('text=moyenne : 560');
+  },
+  async 'ciel et nature, temps passé, et sources en panne'() {
+    const { p, erreurs, aller } = await ouvrir(TEL, { sans3D: true }); await aller('Alpha'); await p.click('nav a[href="#ciel"]');
+    await p.waitForSelector('text=Beau ciel ce soir'); await p.waitForSelector('text=Chance réelle'); await p.waitForSelector('text=Rouge-gorge <b>'); await p.waitForSelector('text=1 séisme à moins'); assert.match(await p.textContent('#n-calendrier'), /Pleine lune/); assert.match(await p.textContent('#n-station'), /passage|ne répond pas/i); assert.ok(await dansLaPage(p));
+    await p.click('[data-groupe=Champignons]'); assert.doesNotMatch(await p.textContent('#n-especes'), /Rouge-gorge/);
+    await p.click('#viser-ciel'); await p.waitForSelector('#viseur[open]'); await p.waitForTimeout(500); assert.ok(await p.$eval('#viseur canvas', c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] > 120; return n > 200; }), 'aucune étoile dessinée'); await p.click('#viseur button');
+    await p.click('nav a[href="#temps"]'); await p.waitForSelector('text=construite avant 1880'); await p.fill('#t-date', '1990-07-14'); await p.click('#t-meteo-form button'); await p.waitForSelector('text=Il faisait beau, et très chaud'); assert.ok(await dansLaPage(p)); assert.deepEqual(erreurs, []);
+    const b = await ouvrir(PC, { sans3D: true, panneMeteo: true, panneCiel: true, quota: true }); await b.aller('Alpha'); await b.p.click('nav a[href="#ciel"]'); await b.p.waitForSelector('text=La météo ne répond pas : regarde'); await b.p.waitForSelector('text=La NOAA ne répond pas'); await b.p.waitForSelector('text=Le suivi de la station ne répond pas'); await b.p.waitForSelector('text=1 séisme à moins');
+    await b.p.click('nav a[href="#temps"]'); await b.p.fill('#t-date', '1990-07-14'); await b.p.click('#t-meteo-form button'); await b.p.waitForSelector('text=Réessaie demain'); assert.deepEqual(b.erreurs, []);
   },
   async 'ville inconnue'() { const { p, aller } = await ouvrir(TEL); await aller('Zzzzz'); await p.waitForSelector('text=Aucun endroit trouvé'); },
 };

@@ -1,0 +1,69 @@
+// Onglet « Ciel et nature » : ce soir, planètes, station spatiale, aurores, calendrier, espèces du mois et séismes.
+import * as C from './calculs.js';
+import * as S from './sources.js';
+import { lire, HEURE, JOUR } from './reseau.js';
+import * as N from './astre.js';
+
+const { esc } = C, $ = id => document.getElementById(id), PARTIES = ['soir', 'planetes', 'station', 'aurores', 'calendrier', 'especes', 'seismes'];
+const heure = d => d.toLocaleTimeString('fr-FR', { hour: 'numeric', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ').replace(/ h 00$/, ' h');
+const enJour = (d, o = { weekday: 'long', day: 'numeric', month: 'long' }) => d.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', ...o }).replace(/(^| )1 /, '$11er ');
+const poser = (k, html) => { $('n-' + k).innerHTML = html; }, panne = (nom, k) => `<p class="panne">${nom} ne répond pas. <button type="button" class="lien" data-refaire="${k}">Réessayer</button></p>`;
+let ici = null, vu = '', demande = 0, astronomie = null, groupe = '', especes = [];
+const outils = () => astronomie ||= import('../vendor/astronomie/astronomie.js').catch(e => { astronomie = null; throw e; });
+
+export function montrer(endroit) {
+  if (!endroit) return; const cle = endroit.la + ',' + endroit.lo + Math.floor(Date.now() / 18e5); if (cle === vu) return; vu = cle; ici = endroit; demande++;
+  for (const k of PARTIES) { poser(k, '<p class="doux">Lecture…</p>'); lancer(k); }
+}
+async function lancer(k) { const moi = demande; let html; try { html = await FAIRE[k](await outils(), new Date()); } catch { html = panne(NOMS[k], k); vu = ''; } if (moi === demande) poser(k, html); }
+$('vue-ciel').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.refaire) { poser(d.refaire, '<p class="doux">Lecture…</p>'); lancer(d.refaire); }
+  else if (d.groupe !== undefined) { groupe = d.groupe; poser('especes', peindreEspeces()); } else if (b.id === 'viser-ciel') import('./viseur.js').then(v => v.ouvrir(ici));
+});
+
+const NOMS = { soir: 'Le calcul du ciel', planetes: 'Le calcul du ciel', station: 'Le suivi de la station', aurores: 'La NOAA', calendrier: 'Le calcul du ciel', especes: 'iNaturalist', seismes: 'Le centre sismologique' };
+// La vraie photo de la lune, avec la part dans l'ombre recouverte.
+function image(L) {
+  const r = 50, k = Math.cos(L.age * Math.PI / 180) * r, croit = L.age < 180, ombre = `M50 0A50 50 0 0 ${croit ? 0 : 1} 50 100A${Math.abs(k).toFixed(1)} 50 0 0 ${(k > 0) === croit ? 0 : 1} 50 0`;
+  return `<svg class="lune" viewBox="0 0 100 100" role="img" aria-label="${L.nom}"><defs><clipPath id="disque"><circle cx="50" cy="50" r="50"/></clipPath></defs><image href="images/lune.jpg" width="112" height="112" x="-6" y="-6" clip-path="url(#disque)"/><path d="${ombre}" fill="#05070bea"/></svg>`;
+}
+const FAIRE = {
+  async soir(A, q) {
+    const n = N.nuit(A, ici.la, ici.lo, q), L = N.lune(A, n, n.debut); let note = null, sans = '';
+    try { note = N.noteDuSoir((await lire(S.meteo(ici.la, ici.lo), { duree: HEURE })).donnees.properties.timeseries, n, L); } catch { sans = 'La météo ne répond pas : regarde les nuages par la fenêtre. '; }
+    const moment = L.levee ? L.coucher && L.coucher < n.lever ? `couchée à ${heure(L.coucher)}` : 'visible dès le soir' : L.lever && L.lever < n.lever ? `se lève à ${heure(L.lever)}` : 'absente cette nuit';
+    return `<p class="verdict ${note && !note.bon ? 'moyen' : ''}"><b>${note ? note.mot : 'La nuit à venir'}</b><span>${sans}${note ? `${note.nuages} % de nuages en début de nuit. ` : ''}${note?.lune ? 'La lune éclaire beaucoup et cachera les étoiles faibles.' : ''}</span></p>
+      <div class="avec-lune">${image(L)}<p><b>${L.nom}</b><br>éclairée à ${Math.round(L.part * 100)} %, ${moment}.</p></div>
+      <p>Le soleil se couche à ${heure(n.coucher)} et se lève à ${heure(n.lever)}. ${n.noir ? `Il fera vraiment noir à partir de ${heure(n.noir)}.` : 'En cette saison, le ciel ne devient jamais tout à fait noir.'}</p>`;
+  },
+  async planetes(A, q) {
+    const n = N.nuit(A, ici.la, ici.lo, q), P = N.planetes(A, n); if (!P.length) return '<p>Aucune planète facile à voir cette nuit.</p>';
+    const soir = p => p.debut - n.debut < 5 * HEURE;
+    return `<ul class="lignes">${P.sort((a, b) => a.debut - b.debut).map(p => `<li><b>${p.nom}</b><span>${soir(p) ? p.debut - n.debut < 2e6 ? 'Dès la tombée de la nuit' : 'À partir de ' + heure(p.debut) : (n.fin - p.debut < 4 * HEURE ? 'En fin de nuit, à partir de ' : 'Dans la nuit, à partir de ') + heure(p.debut)}${n.fin - p.fin > 2e6 ? ', jusqu’à ' + heure(p.fin) : ''}. Au plus haut ${N.cote(p.az)}, vers ${heure(p.quand)}.${p.eclat < -2 ? ' Impossible à rater, plus brillante que toutes les étoiles.' : ''}</span></li>`).join('')}</ul><p class="source">Une planète ne scintille presque pas, contrairement aux étoiles. Visibles à l’œil nu si l’horizon est dégagé.</p>`;
+  },
+  async station(A, q) {
+    const T = await import('../vendor/satellite/satellite.js'), { donnees, ancienne } = await lire(S.station, { duree: 12 * HEURE }); if (ancienne && q - ancienne > 5 * JOUR) throw new Error('orbite trop vieille');
+    const P = N.passages(A, T, donnees, ici.la, ici.lo, q, 7).slice(0, 5); if (!P.length) return '<p>Aucun passage visible dans les 7 prochains jours. Ils reviennent par périodes : repasse la semaine prochaine.</p>';
+    return `<p>Un point très brillant qui traverse le ciel en silence, sans clignoter.</p><ul class="lignes">${P.map(p => `<li><b>${enJour(p.debut, { weekday: 'long', day: 'numeric' })}, ${heure(p.debut)}</b><span>${p.h > 50 ? 'Très beau passage' : p.h > 25 ? 'Beau passage' : 'Passage bas'}, pendant ${Math.max(1, Math.round((p.fin - p.debut) / 6e4))} min : ${N.cote(p.de) === N.cote(p.vers) ? 'regarde ' + N.cote(p.de) : `elle apparaît ${N.cote(p.de)} et disparaît ${N.cote(p.vers)}`}.</span></li>`).join('')}</ul><p class="source">Calculé pour ton endroit, à une minute près. La station corrige parfois sa route : les derniers jours sont moins sûrs.</p>`;
+  },
+  async aurores(A, q) {
+    const { donnees, ancienne } = await lire(S.aurores, { duree: HEURE }); if (ancienne && q - ancienne > JOUR) throw new Error('trop vieux'); const m = C.lireAurores(donnees, q); if (!m) throw new Error('vide');
+    const il = ici.la > 48 ? 7 : 8, mot = m.kp >= il ? 'Chance réelle d’en voir' : m.kp >= il - 1 ? 'Petite chance, surtout en photo' : 'Rien à attendre';
+    return `<p class="verdict ${m.kp >= il - 1 ? '' : 'moyen'}"><b>${mot}</b><span>Activité la plus forte annoncée pour trois jours : ${m.kp.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} sur 9. À ta latitude, il faut environ ${il}.</span></p><p class="source">Il faut aussi un ciel noir et un horizon dégagé vers le nord. Source : NOAA, États-Unis.</p>`;
+  },
+  async calendrier(A, q) {
+    const L = N.calendrier(A, ici.la, ici.lo, q), G = [...L.slice(0, 7), ...L.slice(7).filter(x => x.genre === 'eclipse')];
+    return `<ul class="lignes">${G.map(x => { const d = x.genre === 'filantes' ? new Date(+x.quand - 6 * HEURE) : x.quand; return `<li><b>${esc(x.nom)}</b><span>${x.genre === 'filantes' ? 'Nuit du ' : ''}${enJour(d, { day: 'numeric', month: 'long', year: d.getFullYear() === q.getFullYear() ? undefined : 'numeric' })}${x.genre === 'eclipse' ? ', vers ' + heure(d) : ''}${x.detail ? ' : ' + esc(x.detail) : ''}.</span></li>`; }).join('')}</ul>`;
+  },
+  async especes(A, q) { especes = C.lireEspeces((await lire(S.especes(ici.la, ici.lo, q.getMonth() + 1), { duree: 7 * JOUR })).donnees); groupe = ''; return peindreEspeces(); },
+  async seismes(A, q) {
+    const { donnees, ancienne } = await lire(S.seismes(ici.la, ici.lo, new Date(q - 30 * JOUR).toISOString().slice(0, 10)), { duree: HEURE }), L = C.lireSeismes(donnees, ici.la, ici.lo); if (!L.length) return '<p>Aucun séisme enregistré à moins de 300 km depuis 30 jours.</p>';
+    const F = [...L].sort((a, b) => b.mag - a.mag).slice(0, 4), sentir = m => m < 2 ? 'trop faible pour être ressenti' : m < 3.5 ? 'parfois ressenti, tout près seulement' : m < 5 ? 'ressenti dans la région' : 'fort';
+    return `<p>${L.length >= 200 ? 'Au moins 200' : L.length} séisme${L.length > 1 ? 's' : ''} à moins de 300 km depuis 30 jours. Les plus forts :</p><ul class="lignes">${F.map(s => `<li><b>Magnitude ${s.mag.toLocaleString('fr-FR', { minimumFractionDigits: 1 })}</b><span>À ${C.enKm(s.distance)}, ${enJour(s.quand)} : ${sentir(s.mag)}.</span></li>`).join('')}</ul><p class="source">Presque tous passent inaperçus. Source : centre sismologique euro-méditerranéen.${ancienne ? ' Liste enregistrée le ' + enJour(ancienne) + '.' : ''}</p>`;
+  },
+};
+function peindreEspeces() {
+  const G = [...new Set(especes.map(x => x.groupe))], L = especes.filter(x => !groupe || x.groupe === groupe).slice(0, 12), mois = new Date().toLocaleDateString('fr-FR', { month: 'long' }); if (!especes.length) return `<p>Aucune observation partagée ici en ${mois}. Les régions peu visitées en ont peu.</p>`;
+  return `<p>Vues à moins de 15 km, en ${mois}, toutes années confondues.</p><div class="puces"><button type="button" data-groupe="" aria-pressed="${!groupe}">Tout</button>${G.map(g => `<button type="button" data-groupe="${esc(g)}" aria-pressed="${g === groupe}">${esc(g)}</button>`).join('')}</div>
+    <ul class="especes">${L.map(x => `<li><a href="https://www.inaturalist.org/taxa/${+x.id}" target="_blank" rel="noopener">${x.photo ? `<img src="${esc(x.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer" title="${esc(x.credit)}">` : '<span class="vide"></span>'}<b>${esc(x.nom)}</b><small>${x.n} fois</small></a></li>`).join('')}</ul><p class="source">Observations partagées par des promeneurs et vérifiées par d’autres. Photos d’illustration, auteurs indiqués sur iNaturalist. Ne cueille jamais un champignon sur la seule foi d’une photo.</p>`;
+}
