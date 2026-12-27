@@ -122,6 +122,12 @@ public final class MiseAJour extends BroadcastReceiver {
     }).start();
   }
 
+  /** Installation demandée à l'écran : la prochaine pourra de nouveau se faire en silence. */
+  static void accepter(Context c) {
+    notes(c).edit().remove("demander").apply();
+    installer(c);
+  }
+
   static void installer(Context c) {
     new Thread(() -> {
       try {
@@ -166,9 +172,11 @@ public final class MiseAJour extends BroadcastReceiver {
     if (e == PackageInstaller.STATUS_PENDING_USER_ACTION) {
       Intent oui = i.getParcelableExtra(Intent.EXTRA_INTENT);
       if (Accueil.visible != null && oui != null) {
-        notes(c).edit().remove("demander").apply();
         Accueil.visible.startActivity(oui);
-      } else notes(c).edit().putBoolean("demander", true).apply(); // la question sera posée à la prochaine ouverture
+      } else {
+        Log.i(J, "Android veut une confirmation");
+        notes(c).edit().putBoolean("demander", true).apply();
+      } // la question sera posée à la prochaine ouverture
       return;
     }
     Log.w(J, "refus d'Android : " + e + " " + i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));

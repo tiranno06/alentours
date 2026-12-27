@@ -124,7 +124,7 @@ public final class Accueil extends Activity {
       .setMessage(permis ? "Alentours va se fermer un instant, puis tu pourras la rouvrir. Tes lieux et tes photos sont gardés."
         : "Pour se mettre à jour toute seule, Alentours a besoin de ton accord, une seule fois. Sur l'écran suivant, active « Autoriser cette source », puis reviens ici.")
       .setPositiveButton(permis ? "Installer" : "Continuer", (d, w) -> {
-        if (permis) MiseAJour.installer(getApplicationContext());
+        if (permis) MiseAJour.accepter(getApplicationContext());
         else startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
       })
       .setNegativeButton("Plus tard", (d, w) -> MiseAJour.plusTard(this))

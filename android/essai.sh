@@ -21,7 +21,7 @@ for _ in $(seq 120); do [ "$("$A" shell getprop sys.boot_completed 2>/dev/null |
 sleep 8; "$A" shell 'input keyevent 82; wm dismiss-keyguard'
 photo() { "$A" exec-out screencap -p > "$SORTIE/$1.png"; }
 ecran() { "$A" shell uiautomator dump /sdcard/e.xml > /dev/null 2>&1 || true; "$A" exec-out cat /sdcard/e.xml 2>/dev/null || true; }
-rate() { echo "❌ $1"; photo echec; ecran | grep -o 'text="[^"]\+"' | head -30; "$A" logcat -d | grep -E 'Alentours|E AndroidRuntime|chromium' | tail -30; exit 1; }
+rate() { echo "❌ $1"; photo echec; ecran | grep -o 'text="[^"]\+"' | head -30; "$A" logcat -d | grep -E ' Alentours *:|E AndroidRuntime|PackageInstaller' | tail -30; exit 1; }
 attendre() { for _ in $(seq 30); do ecran | grep -qiE "$1" && return 0; sleep 1; done; rate "« $1 » n'apparaît pas"; }
 toucher() { attendre "text=\"$1\""; local b; b=$(ecran | grep -oiE "text=\"$1\"[^>]*bounds=\"[^\"]+\"" | head -1 | grep -oE '[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+' | tr '][' ',,'); IFS=, read -r x1 y1 _ x2 y2 <<< "$b"; "$A" shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); }
 version() { "$A" shell dumpsys package $P | grep -m1 -oE 'versionCode=[0-9]+' | cut -d= -f2; }
@@ -32,7 +32,8 @@ ouvrir() { "$A" shell am start -W -n $P/.Accueil > /dev/null; }
 "$A" logcat -d | grep -E "FATAL EXCEPTION" && rate "l'application a planté"
 publier 2; "$A" shell input keyevent 3; sleep 2; ouvrir; attendre "Nouvelle version"; photo 2-accord; toucher Continuer; sleep 2; "$A" shell appops set $P REQUEST_INSTALL_PACKAGES allow
 ouvrir; attendre "Carcassonne"; "$A" shell input keyevent 3; devenir 2; echo "✔ première mise à jour, après l'accord"
-publier 3; ouvrir; attendre "Carcassonne"; sleep 5; "$A" shell input keyevent 3; devenir 3; echo "✔ deuxième mise à jour, toute seule"
+publier 3; ouvrir; attendre "Carcassonne"; sleep 40; # Android refuse deux mises à jour silencieuses en moins de 30 secondes
+ "$A" shell input keyevent 3; devenir 3; echo "✔ deuxième mise à jour, toute seule"
 publier 4; ouvrir; attendre "Carcassonne"; sleep 5; "$A" shell input keyevent 3; sleep 8; [ "$(version)" = 3 ] || rate "une version signée par quelqu'un d'autre a été acceptée"
 "$A" logcat -d | grep -q "version refusée" || rate "le refus n'a pas été vu"; echo "✔ version falsifiée refusée"
 ouvrir; attendre "Carcassonne"; echo "✅ essai réussi"
