@@ -28,7 +28,7 @@ import org.json.JSONObject;
 /**
  * L'application se met à jour elle-même depuis le site : application/version.json dit le numéro, application/alentours.apk est le fichier.
  * Rien n'est installé si le nom, le numéro ou la signature ne sont pas ceux attendus ; Android vérifie la signature de son côté aussi.
- * La première mise à jour demande un accord ; les suivantes se posent seules quand l'application n'est plus à l'écran.
+ * L'accord est demandé une seule fois ; ensuite les mises à jour se posent seules quand l'application n'est plus à l'écran.
  */
 public final class MiseAJour extends BroadcastReceiver {
   private static final String ETAT = "fr.alentours.app.INSTALLATION", J = "Alentours";
@@ -113,14 +113,8 @@ public final class MiseAJour extends BroadcastReceiver {
 
   private static Set<Signature> signatures(PackageInfo p) { return new HashSet<>(Arrays.asList(p.signingInfo.getApkContentsSigners())); }
 
-  /** Vrai si Android laisse l'application se remplacer sans rien demander : il faut qu'elle ait posé elle-même la version en cours. */
-  private static boolean seule(Context c) {
-    try {
-      return !notes(c).getBoolean("demander", false) && c.getPackageManager().canRequestPackageInstalls() && c.getPackageName().equals(c.getPackageManager().getInstallSourceInfo(c.getPackageName()).getInstallingPackageName());
-    } catch (PackageManager.NameNotFoundException e) {
-      return false;
-    }
-  }
+  /** Vrai si l'application peut se remplacer sans rien demander : l'accord est donné, et Android n'a pas réclamé de confirmation la dernière fois. */
+  private static boolean seule(Context c) { return !notes(c).getBoolean("demander", false) && c.getPackageManager().canRequestPackageInstalls(); }
 
   static void enSilence(Context c) {
     new Thread(() -> {

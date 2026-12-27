@@ -31,7 +31,7 @@ ouvrir() { "$A" shell am start -W -n $P/.Accueil > /dev/null; }
 "$A" install "$D/v1.apk"; ouvrir; attendre "Carcassonne"; sleep 6; photo 1-accueil; echo "✔ le site s'ouvre dans l'application"
 "$A" logcat -d | grep -E "FATAL EXCEPTION" && rate "l'application a planté"
 publier 2; "$A" shell input keyevent 3; sleep 2; ouvrir; attendre "Nouvelle version"; photo 2-accord; toucher Continuer; sleep 2; "$A" shell appops set $P REQUEST_INSTALL_PACKAGES allow
-ouvrir; "$A" shell input keyevent 4; sleep 1; ouvrir; toucher Installer; sleep 2; photo 3-confirmation; toucher '(Update|Mettre à jour|Install)'; devenir 2; echo "✔ première mise à jour, avec accord"
+ouvrir; attendre "Carcassonne"; "$A" shell input keyevent 3; devenir 2; echo "✔ première mise à jour, après l'accord"
 publier 3; ouvrir; attendre "Carcassonne"; sleep 5; "$A" shell input keyevent 3; devenir 3; echo "✔ deuxième mise à jour, toute seule"
 publier 4; ouvrir; attendre "Carcassonne"; sleep 5; "$A" shell input keyevent 3; sleep 8; [ "$(version)" = 3 ] || rate "une version signée par quelqu'un d'autre a été acceptée"
 "$A" logcat -d | grep -q "version refusée" || rate "le refus n'a pas été vu"; echo "✔ version falsifiée refusée"
