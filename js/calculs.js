@@ -219,3 +219,43 @@ export function lireEspeces(j) { // seules les photos sous licence libre sont mo
 export function lireAurores(j, maintenant) { // plus fort indice Kp annoncé pour les 3 jours à venir
   const L = (Array.isArray(j) ? j : []).map(x => ({ t: new Date(x.time_tag + 'Z'), kp: +x.kp })).filter(x => Number.isFinite(x.kp) && +x.t > +maintenant - 108e5); return L.length ? L.reduce((a, b) => b.kp > a.kp ? b : a) : null;
 }
+
+// ── la vie de la commune ──
+// Points pratiques livrés avec le site (outils/points.py) : clé → [nom, famille d'usage].
+export const POINTS = { medecin: ['Médecin', 'vie'], pharmacie: ['Pharmacie', 'vie'], hopital: ['Hôpital', 'vie'], boulangerie: ['Boulangerie', 'vie'], supermarche: ['Supermarché', 'vie'], superette: ['Supérette', 'vie'], ferme: ['Vente à la ferme', 'vie'], marche: ['Marché', 'vie'], poste: ['Poste', 'vie'], banque: ['Banque', 'vie'], billets: ['Distributeur de billets', 'vie'], borne: ['Borne de recharge', 'vie'], bibliotheque: ['Bibliothèque', 'vie'], cinema: ['Cinéma', 'vie'],
+  eau: ['Eau potable', 'balade'], toilettes: ['Toilettes', 'balade'], pique: ['Pique-nique', 'balade'], parking: ['Parking', 'balade'], vue: ['Point de vue', 'balade'], cascade: ['Cascade', 'balade'], moulin: ['Moulin', 'balade'], lavoir: ['Lavoir', 'balade'], arbre: ['Arbre remarquable', 'balade'] };
+export function pointsAutour(J, la, lo, km) { // J : les carrés lus ; rend les points à moins de km, du plus proche au plus loin
+  const L = []; for (const j of J) for (const [sorte, P] of Object.entries(j)) if (POINTS[sorte]) for (const [a, o, nom] of P) { const d = distance(la, lo, a, o); if (d <= km * 1000) L.push({ sorte, nom: nom || '', la: a, lo: o, distance: d }); }
+  return L.sort((a, b) => a.distance - b.distance);
+}
+export function lireServices(L) { // par type : combien, et le plus proche (la liste est déjà triée)
+  const T = {}; for (const p of L) { const t = T[p.sorte] ||= { sorte: p.sorte, nom: POINTS[p.sorte][0], n: 0, proche: p.nom, distance: p.distance, la: p.la, lo: p.lo }; t.n++; } return Object.keys(POINTS).map(k => T[k]).filter(Boolean);
+}
+export const ESSENCES = { gazole: 'Gazole', e10: 'SP95-E10', sp95: 'SP95', sp98: 'SP98', e85: 'E85', gplc: 'GPL' };
+export function lireCarburants(j, la, lo, sorte, maintenant) { // un prix de plus de 15 jours n'est plus montré
+  return (j?.results || []).map(s => ({ prix: s[sorte + '_prix'], maj: new Date(s[sorte + '_maj']), nom: [s.adresse, s.ville].filter(Boolean).join(', '), la: s.geom?.lat, lo: s.geom?.lon })).filter(s => s.prix > 0 && Number.isFinite(s.la) && maintenant - s.maj < 15 * 864e5).map(s => ({ ...s, distance: distance(la, lo, s.la, s.lo) })).sort((a, b) => a.prix - b.prix || a.distance - b.distance);
+}
+export function lireAir(j, maintenant) { // la valeur la plus forte des prochaines 24 h
+  const h = j?.hourly; if (!h?.time) return null; const I = h.time.map((t, i) => [new Date(t), i]).filter(([t]) => t >= maintenant - 36e5 && t <= +maintenant + 864e5).map(x => x[1]), max = k => { const v = I.map(i => h[k]?.[i]).filter(Number.isFinite); return v.length ? Math.max(...v) : null; }, aqi = max('european_aqi'); if (aqi === null) return null;
+  const P = [['alder_pollen', 'aulne', 10, 100], ['birch_pollen', 'bouleau', 10, 100], ['grass_pollen', 'graminées', 5, 50], ['olive_pollen', 'olivier', 10, 100], ['ragweed_pollen', 'ambroisie', 5, 20]].map(([k, nom, peu, fort]) => ({ nom, v: max(k), niveau: max(k) >= fort ? 2 : max(k) >= peu ? 1 : 0 })).filter(p => p.v !== null);
+  return { aqi: Math.round(aqi), mot: ['bon', 'assez bon', 'moyen', 'mauvais', 'très mauvais', 'extrêmement mauvais'][Math.min(5, Math.floor(Math.max(0, aqi - .01) / 20))], pollens: P };
+}
+export function lireNiveaux(stations, obs, la, lo) { // dernier niveau de chaque rivière et ce qu'il a fait depuis un jour
+  const D = {}; for (const o of obs?.data || []) ((D[o.code_station] ||= {})[o.grandeur_hydro] ||= []).push([+new Date(o.date_obs), o.resultat_obs]);
+  return (stations?.data || []).filter(s => D[s.code_station]?.H).map(s => { const H = D[s.code_station].H.sort((a, b) => b[0] - a[0]), Q = D[s.code_station].Q?.sort((a, b) => b[0] - a[0]), vieux = H.find(x => H[0][0] - x[0] >= 20 * 36e5); return { nom: s.libelle_station, distance: distance(la, lo, s.latitude_station, s.longitude_station), quand: new Date(H[0][0]), hauteur: H[0][1] / 1000, debit: Q ? Q[0][1] / 1000 : null, ecart: vieux ? (H[0][1] - vieux[1]) / 1000 : null }; }).sort((a, b) => a.distance - b.distance);
+}
+const GRAVITES = ['vigilance', 'alerte', 'alerte_renforcee', 'crise'];
+export function lireSecheresse(Z) { // l'eau du robinet d'abord, sinon la zone la plus sévère
+  const L = (Array.isArray(Z) ? Z : []).filter(z => GRAVITES.includes(z.niveauGravite)).sort((a, b) => (b.type === 'AEP') - (a.type === 'AEP') || GRAVITES.indexOf(b.niveauGravite) - GRAVITES.indexOf(a.niveauGravite)); if (!L.length) return null;
+  const chez = [[/potager/i, 'Arroser le potager'], [/pelouse|espaces verts|massifs/i, 'Arroser la pelouse et les fleurs'], [/piscines? (non collective|privée|familiale)|piscines non/i, 'Remplir la piscine'], [/lavage de véhicules.*(professionnel|station)/i, 'Laver la voiture en station'], [/lavage de véhicules.*(chez|particulier|domicile)/i, 'Laver la voiture chez soi'], [/façades|terrasses|toitures/i, 'Nettoyer façade et terrasse']];
+  return { niveau: L[0].niveauGravite, regles: chez.map(([r, nom]) => { const u = (L[0].usages || []).find(x => x.concerneParticulier && r.test(x.nom)); return u && { nom, texte: String(u.description || '').trim() }; }).filter(Boolean), arrete: L[0].arrete?.cheminFichier || '', fin: L[0].arrete?.dateFinValidite || '' };
+}
+export function lireElection(x) {
+  if (!x) return null; const L = []; for (let i = 1; x['Libellé de liste ' + i] || x['Voix ' + i] != null; i++) { const v = x['Voix ' + i]; if (v == null) continue; L.push({ nom: x['Libellé de liste ' + i] || [x['Prénom candidat ' + i], x['Nom candidat ' + i]].filter(Boolean).join(' ') || 'Liste ' + i, voix: v, sieges: x['Sièges au CM ' + i] || 0 }); }
+  return L.length ? { inscrits: x.Inscrits, votants: x.Votants, exprimes: x['Exprimés'], listes: L.sort((a, b) => b.voix - a.voix) } : null;
+}
+export function marees(j, la, lo, maintenant) { // pleines et basses mers, par interpolation des hauteurs heure par heure
+  const h = j?.hourly, z = h?.sea_level_height_msl; if (!z || !z.some(Number.isFinite) || distance(la, lo, j.latitude, j.longitude) > 25000) return null;
+  const M = []; for (let i = 1; i < z.length - 1; i++) { const [a, b, c] = [z[i - 1], z[i], z[i + 1]]; if (![a, b, c].every(Number.isFinite) || !((b > a && b >= c) || (b < a && b <= c))) continue; const d = a - 2 * b + c, x = d ? (a - c) / (2 * d) : 0; M.push({ quand: new Date((h.time[i] + x * 3600) * 1000), haute: b > a, h: b - (a - c) * x / 4 }); }
+  const i = h.time.findIndex(t => t * 1000 > +maintenant - 18e5), S = z.filter(Number.isFinite); return { marees: M.filter(m => m.quand > maintenant), amplitude: Math.max(...S) - Math.min(...S), eau: h.sea_surface_temperature?.[i] ?? null, vagues: h.wave_height?.[i] ?? null };
+}

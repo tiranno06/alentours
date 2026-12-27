@@ -4,7 +4,7 @@ import * as S from './sources.js';
 import { lire, HEURE, JOUR } from './reseau.js';
 import * as N from './astre.js';
 
-const { esc } = C, $ = id => document.getElementById(id), PARTIES = ['soir', 'planetes', 'station', 'aurores', 'calendrier', 'especes', 'seismes'];
+const { esc } = C, $ = id => document.getElementById(id), PARTIES = ['soir', 'planetes', 'station', 'aurores', 'mer', 'calendrier', 'especes', 'seismes'];
 const heure = d => d.toLocaleTimeString('fr-FR', { hour: 'numeric', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ').replace(/ h 00$/, ' h');
 const enJour = (d, o = { weekday: 'long', day: 'numeric', month: 'long' }) => d.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', ...o }).replace(/(^| )1 /, '$11er ');
 const poser = (k, html) => { $('n-' + k).innerHTML = html; }, panne = (nom, k) => `<p class="panne">${nom} ne répond pas. <button type="button" class="lien" data-refaire="${k}">Réessayer</button></p>`;
@@ -21,7 +21,7 @@ $('vue-ciel').addEventListener('click', e => {
   else if (d.groupe !== undefined) { groupe = d.groupe; poser('especes', peindreEspeces()); } else if (b.id === 'viser-ciel') import('./viseur.js').then(v => v.ouvrir(ici));
 });
 
-const NOMS = { soir: 'Le calcul du ciel', planetes: 'Le calcul du ciel', station: 'Le suivi de la station', aurores: 'La NOAA', calendrier: 'Le calcul du ciel', especes: 'iNaturalist', seismes: 'Le centre sismologique' };
+const NOMS = { soir: 'Le calcul du ciel', planetes: 'Le calcul du ciel', station: 'Le suivi de la station', aurores: 'La NOAA', mer: 'Open-Meteo', calendrier: 'Le calcul du ciel', especes: 'iNaturalist', seismes: 'Le centre sismologique' };
 // La vraie photo de la lune, avec la part dans l'ombre recouverte.
 function image(L) {
   const r = 50, k = Math.cos(L.age * Math.PI / 180) * r, croit = L.age < 180, ombre = `M50 0A50 50 0 0 ${croit ? 0 : 1} 50 100A${Math.abs(k).toFixed(1)} 50 0 0 ${(k > 0) === croit ? 0 : 1} 50 0`;
@@ -50,6 +50,13 @@ const FAIRE = {
     const { donnees, ancienne } = await lire(S.aurores, { duree: HEURE }); if (ancienne && q - ancienne > JOUR) throw new Error('trop vieux'); const m = C.lireAurores(donnees, q); if (!m) throw new Error('vide');
     const il = ici.la > 48 ? 7 : 8, mot = m.kp >= il ? 'Chance réelle d’en voir' : m.kp >= il - 1 ? 'Petite chance, surtout en photo' : 'Rien à attendre';
     return `<p class="verdict ${m.kp >= il - 1 ? '' : 'moyen'}"><b>${mot}</b><span>Activité la plus forte annoncée pour trois jours : ${m.kp.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} sur 9. À ta latitude, il faut environ ${il}.</span></p><p class="source">Il faut aussi un ciel noir et un horizon dégagé vers le nord. Source : NOAA, États-Unis.</p>`;
+  },
+  async mer(A, q) { // la mer près des côtes, la neige en montagne, rien ailleurs
+    const M = C.marees((await lire(S.mer(ici.la, ici.lo), { duree: 3 * HEURE })).donnees, ici.la, ici.lo, q), un = v => v.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+    if (M) return `<h2>La mer</h2><p>${M.eau === null ? '' : `L’eau est à ${Math.round(M.eau)}°. `}${M.vagues === null ? '' : `Vagues de ${un(M.vagues)} m.`}</p>${M.amplitude < 1 ? '<p>Ici, la marée se voit à peine.</p>' : `<ul class="lignes">${M.marees.slice(0, 4).map(m => `<li><b>${m.haute ? 'Marée haute' : 'Marée basse'}, vers ${heure(m.quand)}</b><span>${enJour(m.quand)}</span></li>`).join('')}</ul>`}<p class="source">Heures calculées par un modèle, à une demi-heure près. Pour une sortie à pied sur l’estran ou en bateau, suis l’horaire officiel affiché sur place. Source : Open-Meteo.</p>`;
+    if (![11, 0, 1, 2, 3, 4].includes(q.getMonth())) return '';
+    const n = (await lire(S.neige(ici.la, ici.lo), { duree: 3 * HEURE })).donnees; if (!(n.elevation >= 700)) return ''; const e = Math.round((n.hourly?.snow_depth?.[q.getHours()] || 0) * 100), t = Math.round((n.daily?.snowfall_sum || []).reduce((a, b) => a + (b || 0), 0));
+    return `<h2>La neige</h2><p>${e ? `Environ ${e} cm au sol` : 'Pas de neige au sol'} vers ${Math.round(n.elevation / 10) * 10} m d’altitude${t ? `, et ${t} cm attendus d’ici trois jours` : ', rien d’annoncé d’ici trois jours'}.</p><p><a class="bouton" href="https://meteofrance.com/meteo-montagne" target="_blank" rel="noopener">Risque d’avalanche, Météo-France</a></p><p class="source">Estimation d’un modèle. Source : Open-Meteo.</p>`;
   },
   async calendrier(A, q) {
     const L = N.calendrier(A, ici.la, ici.lo, q), G = [...L.slice(0, 7), ...L.slice(7).filter(x => x.genre === 'eclipse')];

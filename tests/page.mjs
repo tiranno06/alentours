@@ -19,7 +19,7 @@ async function ouvrir(taille, regle = {}) {
   p.on('pageerror', e => erreurs.push(e.message));
   await p.route(/^https:|\/donnees\//, async r => {
     const u = decodeURIComponent(r.request().url()), json = (j, s = 200) => r.fulfill({ status: s, json: j, headers: { 'access-control-allow-origin': '*' } });
-    if (u.includes('/donnees/ciel/')) return r.continue(); if (u.includes('/donnees/')) return json(MONUMENTS[u.split('/').pop().replace('.json', '')]);
+    if (u.includes('/donnees/ciel/')) return r.continue(); if (u.includes('/donnees/population/')) return r.continue(); if (u.includes('/donnees/points/')) return json(u.includes('index') ? { cases: ['47_5'] } : { pharmacie: [[47.501, 5.5, 'Pharmacie <i>']], eau: [[47.502, 5.5]] }); if (u.includes('/donnees/')) return json(MONUMENTS[u.split('/').pop().replace('.json', '')]);
     if (u.includes('geocodage')) { const [n, c2] = Object.entries(VILLES).find(([n]) => u.includes(n)) || []; return json({ features: n ? [{ geometry: { coordinates: c2 }, properties: { label: n, context: 'Essai' } }] : [] }); }
     if (u.includes('/wms-r')) { // faux relief : une bosse, et une image quelconque
       if (!regle.relief) return r.abort();
@@ -44,6 +44,10 @@ async function ouvrir(taille, regle = {}) {
     if (u.includes('seismicportal')) return json({ features: [{ properties: { evtype: 'ke', mag: 2.6, time: new Date().toISOString(), lat: 47.6, lon: 5.6 } }, { properties: { evtype: 'km', mag: 4, time: new Date().toISOString(), lat: 47.6, lon: 5.6 } }] });
     if (u.includes('inaturalist.org/v1')) return json({ results: [{ count: 5, taxon: { id: 1, name: 'Erithacus rubecula', preferred_common_name: 'rouge-gorge <b>', iconic_taxon_name: 'Aves' } }, { count: 2, taxon: { id: 2, name: 'Amanita muscaria', preferred_common_name: 'amanite tue-mouches', iconic_taxon_name: 'Fungi' } }] });
     if (u.includes('archive-api')) return regle.quota ? json({}, 429) : json({ daily: { temperature_2m_max: [31.2], temperature_2m_min: [17.8], precipitation_sum: [0], snowfall_sum: [0], sunshine_duration: [36000] } });
+    if (u.includes('a86ebc34')) return json({ data: [{ gentile: 'Alphins, Alphines' }] });
+    if (u.includes('vigieau')) return json({}, 404);
+    if (u.includes('education.gouv')) return json({ results: [{ nom_etablissement: 'École A', type_etablissement: 'Ecole', statut_public_prive: 'Public', latitude: 47.5, longitude: 5.51 }] });
+    if (u.includes('fields=nom,code,population') && u.includes('nom=')) return json([{ nom: 'Gamma', code: '21003', population: 10, surface: 100 }]);
     if (u.includes('page/summary')) return json({ extract: 'Histoire du château.' });
     if (u.includes('tabular-api')) return json({ data: [{ Siecle_de_la_campagne_principale_de_construction: '15e siècle' }] });
     return r.abort();
@@ -108,6 +112,8 @@ const ESSAIS = {
   async 'ma commune : eau, ventes, comptes, et une source en panne'() {
     const { p, erreurs, aller } = await ouvrir(TEL, { sans3D: true }); await p.click('nav a[href="#commune"]'); await aller('Alpha');
     await p.waitForSelector('text=Le seul contrôle respecte les limites'); await p.waitForSelector('text=Voisine <b>'); await p.waitForSelector('text=moyenne : 560'); assert.match(await p.textContent('#commune-chiffres'), /1.000 habitants, 10 km², 100 habitants/); assert.ok(await dansLaPage(p));
+    for (const [k, t] of [['habitants', 'Alphins et les Alphines'], ['services', 'Pharmacie <i>'], ['ecoles', 'École A'], ['secheresse', 'Aucune restriction en cours'], ['rivieres', 'rien envoyé'], ['carburants', 'Aucune station']]) { await p.click(`[data-vie=${k}] summary`); await p.waitForFunction(([k, t]) => new RegExp(t).test(document.getElementById('c-' + k).textContent), [k, t]); }
+    await p.click('[data-vie=comparer] summary'); await p.fill('.comparer input', 'Gamma'); await p.click('.comparer button'); await p.waitForSelector('td:has-text("1 000"), th:has-text("Gamma")'); assert.ok(await dansLaPage(p));
     await aller('Beta'); await p.waitForSelector('text=L’Alsace, la Moselle et Mayotte'); assert.match(await p.textContent('#commune-chiffres'), /1 habitant,/); assert.deepEqual(erreurs, []);
     const b = await ouvrir(PC, { sans3D: true, panneEau: true }); await b.aller('Alpha'); await b.p.click('nav a[href="#commune"]'); await b.p.waitForSelector('text=Hub’Eau ne répond pas'); await b.p.waitForSelector('text=moyenne : 560');
   },

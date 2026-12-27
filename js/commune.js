@@ -2,6 +2,7 @@
 import * as C from './calculs.js';
 import * as S from './sources.js';
 import { lire, JOUR } from './reseau.js';
+import { VIE, comparer } from './vie.js';
 
 const { esc } = C, $ = id => document.getElementById(id);
 const euros = n => Math.round(n).toLocaleString('fr-FR') + ' €', nombre = n => n.toLocaleString('fr-FR');
@@ -26,13 +27,25 @@ async function charger() {
   const km2 = c.surface / 100;
   $('commune-chiffres').textContent = [c.population ? nombre(c.population) + (c.population > 1 ? ' habitants' : ' habitant') : '', km2 ? nombre(Math.round(km2 * 10) / 10) + ' km²' : '', c.population && km2 ? nombre(Math.round(c.population / km2)) + ' habitants par km²' : ''].filter(Boolean).join(', ') + '.';
   ici = { ...ici, commune: c }; for (const k of Object.keys(PARTIES)) lancer(k, moi);
+  faites.clear(); document.querySelectorAll('#vie details').forEach(d => { poser(d.dataset.vie, '<p class="doux">Lecture…</p>'); if (d.open) ouvrirVie(d); });
 }
 function vider(texte) { $('commune-chiffres').innerHTML = texte; for (const k of ['eau', 'ventes', 'comptes', 'risques']) poser(k, '<p class="doux">Rien à afficher.</p>'); }
 async function lancer(k, moi) {
-  const [nom, f] = PARTIES[k]; let html;
-  try { html = await f(ici.commune); } catch { html = panne(nom, k); }
+  const [nom, f] = PARTIES[k] || VIE[k].slice(1); let html;
+  try { html = await f(ici.commune, ici); } catch { html = panne(nom, k); }
   if (moi === demande) poser(k, html);
 }
+
+// Les rubriques repliées ne demandent leurs données qu'à l'ouverture.
+const faites = new Set();
+$('vie').innerHTML = Object.entries(VIE).map(([k, [titre]]) => `<details data-vie="${k}"><summary>${titre}</summary><div class="bloc" id="c-${k}"><p>Choisis d’abord un endroit.</p></div></details>`).join('');
+function ouvrirVie(d) { const k = d.dataset.vie; if (!ici?.commune || faites.has(k)) return; faites.add(k); lancer(k, demande); }
+$('vie').addEventListener('toggle', e => { if (e.target.open) ouvrirVie(e.target); }, true);
+$('vie').addEventListener('submit', async e => { e.preventDefault(); const z = e.target.nextElementSibling; z.innerHTML = '<p class="doux">Lecture…</p>'; try { z.innerHTML = await comparer(ici.commune, e.target.elements[0].value.trim()); } catch { z.innerHTML = '<p class="panne">Une des sources ne répond pas. Réessaie dans un instant.</p>'; } });
+$('imprimer').addEventListener('click', async () => {
+  if (!ici?.commune) return; const texte = [...document.querySelectorAll('#vue-commune > h1, #vue-commune > p, #vue-commune > h2, #vue-commune > .bloc, #vie details[open]')].map(x => x.innerText.trim()).join('\n\n');
+  if (window.AppAlentours?.partager) window.AppAlentours.partager(ici.commune.nom, texte); else if (window.AppAlentours && navigator.clipboard) { await navigator.clipboard.writeText(texte).catch(() => {}); $('imprimer').textContent = 'Texte copié'; } else print();
+});
 
 const PARTIES = {
   eau: ['Hub’Eau', async c => {
