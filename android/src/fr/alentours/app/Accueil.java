@@ -166,8 +166,9 @@ public final class Accueil extends Activity {
 
     @Override public void onReceivedError(WebView v, WebResourceRequest d, WebResourceError e) {
       if (!d.isForMainFrame()) return;
-      v.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><body style='background:#030509;color:#e8eef5;font:18px sans-serif;display:grid;place-content:center;height:90vh;text-align:center;margin:24px'>"
-        + "<p>Pas de connexion à internet.</p><p><a style='color:#9fd0ff' href='" + SITE + "'>Réessayer</a></p>", "text/html", "utf-8", null);
+      android.util.Log.w("Alentours", "page : " + e.getErrorCode() + " " + e.getDescription()); // la page d'attente réessaie toutes les 5 secondes
+      v.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><meta http-equiv=refresh content='5;url=" + SITE + "'><body style='background:#030509;color:#e8eef5;font:18px sans-serif;display:grid;place-content:center;height:90vh;text-align:center;margin:24px'>"
+        + "<p>Pas de connexion à internet.<br>Nouvel essai dans un instant…</p><p><a style='color:#9fd0ff' href='" + SITE + "'>Réessayer</a></p>", "text/html", "utf-8", null);
     }
 
     @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { // mémoire pleine : rouvrir au lieu de planter
