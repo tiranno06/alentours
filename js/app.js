@@ -4,6 +4,7 @@ import { lire, JOUR } from './reseau.js';
 import { nettoyerCopies } from './reserve.js';
 import * as S from './sources.js';
 import * as explorer from './explorer.js';
+import { V, dire, voyager, versEspace, changerAmbiance, changerVue, mesurer } from './vue.js';
 
 const $ = id => document.getElementById(id);
 const ONGLETS = ['explorer', 'commune', 'ciel', 'temps'], MODULES = { explorer };
@@ -13,18 +14,24 @@ try { const e = JSON.parse(localStorage.getItem('alentours_endroit')); if (Numbe
 
 const ongletActif = () => ONGLETS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'explorer';
 function afficherOnglet() {
-  const actif = ongletActif();
-  for (const o of ONGLETS) $('vue-' + o).hidden = o !== actif;
+  const actif = ongletActif(), carnet = actif === 'explorer' && explorer.dansLeCarnet(), vide = !endroit && !carnet;
+  $('accueil').hidden = !vide; document.body.classList.toggle('accueil', vide);
+  for (const o of ONGLETS) $('vue-' + o).hidden = vide || o !== actif;
   document.querySelectorAll('nav a').forEach(a => a.hash.slice(1) === actif ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  MODULES[actif]?.montrer(endroit);
+  document.querySelector('nav u').style.transform = `translateX(${ONGLETS.indexOf(actif) * 100}%)`;
+  animerTitre(document.querySelector(vide ? '#accueil h1' : '#vue-' + actif + ' h1'));
+  document.querySelector('.defile').scrollTop = 0; changerAmbiance(actif); if (actif !== 'temps') peindreEpoques(0);
+  MODULES[actif]?.montrer(endroit); mesurer();
+}
+function animerTitre(h) { // chaque mot arrive l'un après l'autre
+  h.replaceChildren(...h.textContent.trim().split(/\s+/).flatMap((m, i) => { const z = document.createElement('span'); z.textContent = m; z.style.setProperty('--i', i); return [z, ' ']; }));
 }
 function choisir(e) {
   endroit = e; saisie++;
   try { localStorage.setItem('alentours_endroit', JSON.stringify(e)); } catch { /* navigation privée */ }
   $('q').value = e.nom; proposer([]); dire(''); $('q').blur();
-  MODULES[ongletActif()]?.montrer(endroit);
+  explorer.fermerCarnet(); nommerCommune(''); voyager(e, explorer.rayon()); afficherOnglet();
 }
-const dire = t => { $('message').textContent = t; };
 function proposer(L) {
   propositions = L;
   $('propositions').innerHTML = L.map((x, i) => `<li><button type="button" data-i="${i}"><b>${esc(x.nom)}</b> <span>${esc(x.detail)}</span></button></li>`).join('');
@@ -50,9 +57,9 @@ $('propositions').addEventListener('click', e => { const x = propositions[e.targ
 document.addEventListener('click', e => { if (!e.target.closest('#recherche')) proposer([]); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') proposer([]); });
 
-export async function choisirPoint(la, lo) {
-  const moi = ++saisie; let nom = 'Point sur la carte';
-  try { nom = (await lire(S.nomDuPoint(la, lo), { attente: 5000 })).donnees[0]?.nom || nom; } catch { /* le nom n'est qu'un confort */ }
+export async function choisirPoint(la, lo, connu) {
+  const moi = ++saisie; let nom = connu || 'Point sur la carte';
+  if (!connu) try { nom = (await lire(S.nomDuPoint(la, lo), { attente: 5000 })).donnees[0]?.nom || nom; } catch { /* le nom n'est qu'un confort */ }
   if (moi === saisie) choisir({ la, lo, nom });
 }
 $('ici').addEventListener('click', () => {
@@ -61,10 +68,33 @@ $('ici').addEventListener('click', () => {
   navigator.geolocation.getCurrentPosition(p => choisirPoint(p.coords.latitude, p.coords.longitude),
     () => dire('Position refusée ou introuvable. Écris plutôt une ville.'), { timeout: 12000, maximumAge: 3e5 });
 });
-document.addEventListener('chercher-ici', e => choisirPoint(e.detail.la, e.detail.lo));
+document.addEventListener('chercher-ici', e => choisirPoint(e.detail.la, e.detail.lo, e.detail.nom));
+
+document.querySelector('.departs').addEventListener('click', e => { const b = e.target.closest('[data-la]'); if (b) choisir({ la: +b.dataset.la, lo: +b.dataset.lo, nom: b.firstChild.textContent }); });
+$('espace').addEventListener('click', () => {
+  endroit = null; saisie++; $('q').value = ''; dire(''); try { localStorage.removeItem('alentours_endroit'); } catch { /* navigation privée */ }
+  explorer.quitter(); versEspace(); afficherOnglet();
+});
+document.addEventListener('carnet-ouvert', afficherOnglet);
+const nommerCommune = nom => { $('commune-nom').textContent = nom ? nom + ', à la loupe' : 'Ta commune à la loupe'; };
+document.addEventListener('commune-connue', e => nommerCommune(e.detail));
+
+// ── les époques ──
+const DETAILS = ['photo aérienne', 'photo aérienne', 'carte d’état-major', 'carte de Cassini'];
+$('epoques').innerHTML = S.EPOQUES.map(([nom], i) => `<button type="button" data-epoque="${i}">${nom}<small>${DETAILS[i]}</small></button>`).join('');
+let demandeEpoque = 0;
+function peindreEpoques(i, texte = '') { document.querySelectorAll('[data-epoque]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.epoque === i)); $('epoque-etat').textContent = texte; }
+$('epoques').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return; const i = +b.dataset.epoque, moi = ++demandeEpoque;
+  if (!V.scene) return peindreEpoques(0, 'Les époques ont besoin de la vue en relief, que cet appareil n’affiche pas.');
+  if (V.mode !== 'relief') changerVue('relief');
+  const avant = V.scene.etat().epoque; peindreEpoques(i, 'Chargement…'); const r = await V.scene.epoque(i);
+  if (moi !== demandeEpoque || r === 'ancien' || ongletActif() !== 'temps') return;
+  peindreEpoques(r === 'ok' ? i : avant, { ok: '', attente: 'Le relief arrive. Réessaie dans un instant.', vide: 'L’IGN n’a pas d’image de cette époque ici.', panne: 'L’IGN ne répond pas. Réessaie dans un instant.' }[r]);
+});
 
 addEventListener('hashchange', afficherOnglet);
-if (endroit) $('q').value = endroit.nom;
-afficherOnglet();
+if (endroit) { $('q').value = endroit.nom; voyager(endroit, explorer.rayon(), true); }
+explorer.pret().then(afficherOnglet);
 nettoyerCopies();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

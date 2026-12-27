@@ -23,3 +23,5 @@ Site simple (choisi) : le navigateur interroge directement les sources.
 - Seul l'onglet ouvert charge ses données.
 
 **À éviter** : un chiffre inventé, une panne muette, inviter quelqu'un à entrer dans un lieu dangereux ou privé.
+
+**Habillage (27/12/2026)** : le propriétaire a refusé la première présentation, puis trois maquettes dessinées, et choisi le voyage : Terre, plongée, relief réel de l'IGN (bâtiments compris). Chaque onglet change la vue : lieux (Explorer), limite et altitude (Ma commune), nuit (Ciel), images anciennes (Remonter le temps).

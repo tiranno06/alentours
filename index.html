@@ -5,44 +5,53 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; img-src 'self' data: blob: https://data.geopf.fr https://commons.wikimedia.org https://upload.wikimedia.org; connect-src 'self' https://data.geopf.fr https://geo.api.gouv.fr https://api.met.no https://tabular-api.data.gouv.fr https://fr.wikipedia.org">
 <title>Alentours : que se cache-t-il près d’ici ?</title>
-<meta name="description" content="Châteaux, ruines, grottes et points de vue autour de n’importe quel endroit de France.">
-<meta name="theme-color" content="#0b2b26">
+<meta name="description" content="Vole de l’espace jusqu’au relief de n’importe quel endroit de France : châteaux, ruines, grottes et points de vue.">
+<meta name="theme-color" content="#030509">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icone-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="style.css">
+<script src="vendor/three/three.min.js" defer></script>
 </head>
-<body>
+<body class="accueil">
+<canvas id="toile" aria-label="Vue animée : la Terre, puis le relief de l’endroit choisi"></canvas>
+<div id="carte" aria-label="Carte des lieux"></div>
+<div id="ombre"></div><div id="voile"></div><div id="etiquettes" aria-hidden="true"></div>
 <header>
-  <a class="marque" href="#explorer"><img src="icone.svg" alt="" width="30" height="30">Alentours</a>
+  <button type="button" id="espace" aria-label="Alentours, revenir dans l’espace">Alentours</button>
   <form id="recherche" role="search">
-    <input id="q" type="search" aria-label="Ville, village ou adresse en France" placeholder="Ville, village ou adresse" autocomplete="off" enterkeyhint="search">
-    <button type="submit">Chercher</button>
-    <button type="button" id="ici">Ma position</button>
+    <input id="q" type="search" aria-label="Ville, village ou adresse en France" placeholder="Où veux-tu aller ?" autocomplete="off" enterkeyhint="search">
+    <button type="submit" class="cache">Chercher</button>
+    <button type="button" id="ici" aria-label="Ma position"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg><span>Ma position</span></button>
     <ul id="propositions" hidden></ul>
   </form>
-  <nav aria-label="Onglets">
-    <a href="#explorer">Explorer</a><a href="#commune">Ma commune</a><a href="#ciel">Ciel et nature</a><a href="#temps">Remonter le temps</a>
-  </nav>
 </header>
 <p id="message" role="status"></p>
-<main>
-  <section id="vue-explorer" aria-label="Explorer">
-    <div class="zone-carte">
-      <div id="carte" aria-label="Carte des lieux"></div>
-      <div class="fonds"><button type="button" data-fond="plan">Plan</button><button type="button" data-fond="photo">Vue du ciel</button></div>
-      <button type="button" id="chercher-ici" hidden>Chercher autour d’ici</button>
-    </div>
-    <div class="panneau">
-      <div id="accueil">
-        <h1>Que se cache-t-il près d’ici ?</h1>
-        <p>Écris le nom d’une ville en haut de la page. La carte montre alors les châteaux, les ruines, les grottes et les points de vue des environs.</p>
-        <p>Garde ceux qui te plaisent, coche ceux que tu as visités, ajoute tes notes et tes photos. Tout reste sur ton appareil.</p>
+<div class="route"><p id="cap" role="status"></p><button type="button" id="passer">Passer le vol</button></div>
+<div class="vues">
+  <div role="group" aria-label="Type de vue"><button type="button" data-vue="relief">Relief</button><button type="button" data-vue="plan">Plan</button><button type="button" data-vue="photo">Vue du ciel</button></div>
+  <div class="gestes"><button type="button" data-zoom="+" aria-label="Rapprocher">+</button><button type="button" data-zoom="-" aria-label="Éloigner">−</button><button type="button" data-centrer>Centrer</button></div>
+</div>
+<button type="button" id="chercher-ici" hidden>Chercher autour d’ici</button>
+<main id="panneau">
+  <button type="button" id="poignee"></button>
+  <div class="defile">
+    <section id="accueil">
+      <h1>Où veux-tu aller ?</h1>
+      <p>Écris une ville, un village ou une adresse, ou pars vers l’un de ces lieux.</p>
+      <div class="departs">
+        <button type="button" data-la="48.6361" data-lo="-1.5114">Mont-Saint-Michel<small>Manche</small></button>
+        <button type="button" data-la="43.2066" data-lo="2.364">Cité de Carcassonne<small>Aude</small></button>
+        <button type="button" data-la="45.8995" data-lo="6.1287">Annecy<small>Haute-Savoie</small></button>
+        <button type="button" id="ouvrir-carnet" hidden>Mon carnet<small></small></button>
       </div>
+    </section>
+    <section id="vue-explorer" aria-label="Explorer" hidden>
+      <h1 data-titre>Que se cache-t-il près d’ici ?</h1>
       <div id="sortie" hidden></div>
       <p id="alerte" role="status"></p>
-      <div id="resultats" hidden>
+      <div id="resultats">
         <div class="reglages">
           <div class="choix"><button type="button" data-quoi="tous">Autour</button><button type="button" data-quoi="carnet">Mon carnet <span id="nb-carnet">0</span></button></div>
           <label>Rayon <select id="rayon"><option value="5">5 km</option><option value="10">10 km</option><option value="20">20 km</option><option value="30">30 km</option></select></label>
@@ -59,13 +68,26 @@
           <input type="file" id="fichier" accept="application/json,.json" hidden>
         </div>
       </div>
-    </div>
-  </section>
-  <section id="vue-commune" class="bientot" hidden><h1>Ma commune</h1><p>Cet onglet est le prochain à construire. Tu y trouveras l’eau du robinet, les risques, le prix des ventes immobilières et les comptes de la mairie, comparés aux communes voisines.</p></section>
-  <section id="vue-ciel" class="bientot" hidden><h1>Ciel et nature</h1><p>Cet onglet reste à construire. Il dira quoi regarder ce soir : la lune, les planètes, la station spatiale, les aurores, et les séismes récents.</p></section>
-  <section id="vue-temps" class="bientot" hidden><h1>Remonter le temps</h1><p>Cet onglet reste à construire. Un curseur fera glisser l’endroit choisi d’aujourd’hui à 1950, au 19e siècle, puis au 18e.</p></section>
+    </section>
+    <section id="vue-commune" aria-label="Ma commune" hidden>
+      <h1 id="commune-nom">Ta commune à la loupe</h1>
+      <p>Le trait blanc suit la limite de la commune.</p>
+      <p class="bientot">La suite reste à construire : l’eau du robinet, les risques, le prix des ventes immobilières et les comptes de la mairie, comparés aux communes voisines.</p>
+    </section>
+    <section id="vue-ciel" aria-label="Ciel et nature" hidden>
+      <h1>Ce soir, lève les yeux</h1>
+      <p class="bientot">Cet onglet reste à construire. Il dira quoi regarder ce soir : la lune, les planètes, la station spatiale, les aurores, et les séismes récents. Les étoiles affichées ici sont un décor, pas une carte du ciel.</p>
+    </section>
+    <section id="vue-temps" aria-label="Remonter le temps" hidden>
+      <h1>Le même endroit, avant</h1>
+      <p>Choisis une époque : l’image d’alors recouvre le relief d’aujourd’hui.</p>
+      <div id="epoques" role="group" aria-label="Époque"></div>
+      <p id="epoque-etat" role="status"></p>
+    </section>
+    <footer>Sources : IGN, NASA (la Terre), ministère de la Culture (base Mérimée), Wikidata, Wikipédia, Wikimedia Commons, institut météorologique norvégien (MET Norway). Seul l’endroit cherché leur est envoyé.</footer>
+  </div>
 </main>
-<footer>Sources : IGN, ministère de la Culture (base Mérimée), Wikidata, Wikipédia, Wikimedia Commons, institut météorologique norvégien (MET Norway). Seul l’endroit cherché leur est envoyé.</footer>
+<nav aria-label="Onglets"><u></u><a href="#explorer">Explorer</a><a href="#commune">Ma commune</a><a href="#ciel">Ciel et nature</a><a href="#temps">Remonter le temps</a></nav>
 <dialog id="fiche" aria-labelledby="fiche-titre">
   <button type="button" class="fermer" data-fait="fermer">Fermer</button>
   <div id="fiche-corps"></div>

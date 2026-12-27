@@ -15,12 +15,18 @@ const MONUMENTS = { index: { cases: ['47_5'] }, '47_5': [['PA1', 'château Test'
 const navigateur = await chromium.launch();
 
 async function ouvrir(taille, regle = {}) {
-  const c = await navigateur.newContext({ serviceWorkers: 'block', acceptDownloads: true, ...taille }), p = await c.newPage(), erreurs = [];
+  const c = await navigateur.newContext({ serviceWorkers: 'block', acceptDownloads: true, reducedMotion: 'reduce', ...taille }), p = await c.newPage(), erreurs = []; p.setDefaultTimeout(12000);
   p.on('pageerror', e => erreurs.push(e.message));
   await p.route(/^https:|\/donnees\//, async r => {
     const u = decodeURIComponent(r.request().url()), json = (j, s = 200) => r.fulfill({ status: s, json: j, headers: { 'access-control-allow-origin': '*' } });
     if (u.includes('/donnees/')) return json(MONUMENTS[u.split('/').pop().replace('.json', '')]);
     if (u.includes('geocodage')) { const [n, c2] = Object.entries(VILLES).find(([n]) => u.includes(n)) || []; return json({ features: n ? [{ geometry: { coordinates: c2 }, properties: { label: n, context: 'Essai' } }] : [] }); }
+    if (u.includes('/wms-r')) { // faux relief : une bosse, et une image quelconque
+      if (!regle.relief) return r.abort();
+      if (u.includes('bil')) { const n = +u.match(/WIDTH=(\d+)/)[1], z = Float32Array.from({ length: n * n }, (_, i) => 200 + 100 * Math.sin(i / n / 20)); return r.fulfill({ body: Buffer.from(z.buffer), headers: { 'access-control-allow-origin': '*' } }); }
+      return regle.sansCassini && u.includes('CASSINI') ? r.fulfill({ body: Buffer.from('R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=', 'base64'), contentType: 'image/gif', headers: { 'access-control-allow-origin': '*' } }) : r.fulfill({ body: await fs.readFile(path.join(RACINE, 'images/terre.jpg')), contentType: 'image/jpeg', headers: { 'access-control-allow-origin': '*' } });
+    }
+    if (u.includes('fields=nom,contour')) return json([{ nom: 'Alpha', contour: { type: 'Polygon', coordinates: [[[5.45, 47.45], [5.55, 47.45], [5.55, 47.55], [5.45, 47.55], [5.45, 47.45]]] } }]);
     if (u.includes('/wfs')) {
       if (regle.panneIgn) return json({}, 500);
       if (!u.includes('zone_d_activite')) return json({ features: [] });
@@ -32,8 +38,9 @@ async function ouvrir(taille, regle = {}) {
     if (u.includes('tabular-api')) return json({ data: [{ Siecle_de_la_campagne_principale_de_construction: '15e siècle' }] });
     return r.abort();
   });
+  if (regle.sans3D) await p.addInitScript(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl/.test(k) ? null : g.call(this, k, ...a); }; });
   await p.goto(SITE);
-  return { p, erreurs, aller: async v => { await p.fill('#q', v); await p.press('#q', 'Enter'); }, etat: t => p.waitForFunction(x => document.getElementById('etat').textContent.includes(x), t, { timeout: 8000 }) };
+  return { p, erreurs, aller: async v => { await p.fill('#q', v); await p.press('#q', 'Enter'); }, etat: t => p.waitForFunction(x => document.getElementById('etat').textContent.includes(x), t, { timeout: 15000 }) };
 }
 const PC = { viewport: { width: 1300, height: 800 } }, TEL = { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true };
 const dansLaPage = p => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
@@ -73,8 +80,25 @@ const ESSAIS = {
     await b.p.setInputFiles('#fichier', { name: 's.json', mimeType: 'application/json', buffer: await fs.readFile(f) }); await b.p.waitForSelector('text=1 lieu remis');
     await b.p.click('#liste >> text=Château Test'); await b.p.waitForSelector('#photos img'); assert.ok(await b.p.$eval('#photos img', i => i.decode().then(() => i.naturalWidth > 100)));
   },
+  async 'relief, commune et époques'() {
+    const { p, erreurs, aller, etat } = await ouvrir(PC, { relief: true, sansCassini: true }); await aller('Alpha'); await etat('3 lieux');
+    await p.evaluate(async () => { window.vue = (await import('/js/vue.js')).V; }); // une attente « async » serait toujours vraie
+    await p.waitForFunction(() => window.vue.scene.etat().sol.every(Boolean), null, { timeout: 20000 });
+    await p.click('nav a[href="#commune"]'); await p.waitForSelector('text=Alpha, à la loupe');
+    await p.click('nav a[href="#temps"]'); await p.click('[data-epoque="2"]'); await p.waitForFunction(() => window.vue.scene.etat().epoque === 2);
+    await p.click('[data-epoque="3"]'); await p.waitForSelector('text=pas d’image de cette époque'); assert.equal(await p.getAttribute('[data-epoque="2"]', 'aria-pressed'), 'true');
+    await p.click('nav a[href="#explorer"]'); await p.waitForFunction(() => window.vue.scene.etat().epoque === 0);
+    await p.click('#espace'); await p.waitForSelector('#accueil h1'); assert.deepEqual(erreurs, []);
+  },
+  async 'appareil sans 3D : le plan prend la place'() {
+    const { p, erreurs, aller, etat } = await ouvrir(TEL, { sans3D: true }); await aller('Alpha'); await etat('3 lieux'); assert.ok(await p.isVisible('#carte')); assert.ok(!await p.isVisible('[data-vue=relief]'));
+    await p.click('nav a[href="#temps"]'); await p.click('[data-epoque="1"]'); await p.waitForSelector('text=ont besoin de la vue en relief'); await p.click('#espace'); assert.deepEqual(erreurs, []);
+  },
   async 'ville inconnue'() { const { p, aller } = await ouvrir(TEL); await aller('Zzzzz'); await p.waitForSelector('text=Aucun endroit trouvé'); },
 };
 let rate = 0;
-await Promise.all(Object.entries(ESSAIS).map(async ([nom, f]) => { try { await f(); console.log('✔', nom); } catch (e) { rate++; console.log('✘', nom, '\n  ', String(e.stack).slice(0, 700)); } }));
+const lancer = async ([nom, f]) => { const t = Date.now(); try { await f(); console.log('✔', nom, `(${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { rate++; console.log('✘', nom, '\n  ', String(e.stack).slice(0, 700)); } };
+// Le relief occupe tout le processeur quand il n'y a pas de carte graphique : il passe seul, après les autres.
+const T = Object.entries(ESSAIS).filter(([nom]) => !process.argv[2] || nom.includes(process.argv[2])), seul = ([nom]) => nom.startsWith('relief');
+await Promise.all(T.filter(x => !seul(x)).map(lancer)); for (const x of T.filter(seul)) await lancer(x);
 await navigateur.close(); serveur.close(); process.exit(rate ? 1 : 0);

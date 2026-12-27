@@ -6,3 +6,6 @@
 - Nouvelle source : `js/sources.js` et la ligne Content-Security-Policy d'`index.html`.
 - Wikidata refuse les navigateurs sur machine partagée et limite les lectures : ne pas l'appeler depuis le site, passer par `outils/monuments.py`.
 - Avant d'envoyer : `npm test`.
+- Style choisi par le propriétaire (27/12/2026) : vraies images, fond sombre, un seul mouvement de l'espace au relief. Les dessins et formes abstraites ont été refusés.
+- `js/scene.js` : la 3D (three.js r128 dans `vendor/three`, 1 unité = 1 km). `js/vue.js` : lien entre la scène, la carte à plat (secours) et le panneau. Rester sobre : pause écran caché, après 40 s sans geste, et respect de « réduire les animations ».
+- La photo IGN de 1950 n'existe qu'en PNG ; hors de France les photos IGN sont blanches (remplacées par un gris).
