@@ -4,7 +4,7 @@
 - Un onglet = un module dans `js/` avec une fonction `montrer(endroit)`, ajouté à `MODULES` dans `js/app.js`.
 - Tout texte venu d'une source passe par `esc()`. Une source en panne est nommée à l'écran et ne bloque pas le reste.
 - Nouvelle source : `js/sources.js` et la ligne Content-Security-Policy d'`index.html`.
-- Wikidata refuse les navigateurs sur machine partagée et limite les lectures : ne pas l'appeler depuis le site, passer par `outils/monuments.py`.
+- Wikidata refuse les navigateurs sur machine partagée et limite les lectures : ne pas l'appeler depuis le site, passer par `outils/monuments.py` et `outils/evenements.py`.
 - Avant d'envoyer : `npm test`.
 - Style choisi par le propriétaire (27/12/2026) : vraies images, fond sombre, un seul mouvement de l'espace au relief. Les dessins et formes abstraites ont été refusés.
 - `js/scene.js` : la 3D (three.js r128 dans `vendor/three`, 1 unité = 1 km). `js/vue.js` : lien entre la scène, la carte à plat (secours) et le panneau. Rester sobre : pause écran caché, après 40 s sans geste, et respect de « réduire les animations ».
@@ -13,3 +13,9 @@
 - Relief HD (27/12/2026) : quatre carrés de plus en plus fins autour du point regardé (`FINS` dans `js/scene.js`), chargés selon la distance. Limites réelles de l'IGN : photo à 20 cm par point, hauteurs à 50 cm, et photo prise du ciel : les façades n'existent pas, elles sont unies (`js/murs.js`, contours officiels des bâtiments). Ne pas inventer de fenêtres.
 - Une commune est centrée sur sa mairie (`retenir` dans `js/app.js`).
 - Application Android (`android/`, paquet `fr.alentours.app`) : elle affiche le site en plein écran, donc une nouveauté du site y arrive sans rien fabriquer. Un changement dans `android/` lance la tâche « Application Android » : essai sur téléphone simulé, signature, dépôt dans `application/` ; les téléphones se mettent à jour seuls (`MiseAJour.java`). Le numéro de version augmente tout seul. Clé de signature chiffrée par le secret `MOT_DE_PASSE_APPLI` : ne jamais la refaire ni changer ce secret.
+- Listes livrées avec le site (`donnees/`) : `outils/monuments.py`, `points.py` (OpenStreetMap, licence ODbL ; demande `osmium`), `evenements.py` (événements Wikidata et population des communes), `population.py`. La tâche « Contrôle des sources » (`sources.yml`) les refait le 3 de chaque mois, sauf la population.
+- `outils/controle.mjs` : chaque source répond-elle encore ? Lancé chaque lundi ; un échec prévient par e-mail GitHub. Nouvelle source = nouvelle ligne dedans.
+- 3D : `js/terrain.js` (calculs purs), `js/ouvrier.js` (calculs à côté de la page), `js/vie3d.js` (soleil, marche, eaux, météo), `js/outils3d.js` (bouton Outils). `js/balade.js` : itinéraires et GPX. `js/souvenir.js` : image souvenir. `js/telephone.js` : ce qui n'existe que dans l'application.
+- `sw.js` garde le site et les vues IGN déjà regardées, pour marcher sans réseau.
+- Pont entre le site et l'application : `Pont.java` (`window.AppAlentours`). Le site doit marcher avec une application plus ancienne : tester chaque fonction avant de l'appeler. `Balade.java` : alerte à 300 m, service visible, arrêt après 4 h, aucune position envoyée ni lue en dehors. `Vignette.java` : widget.
+- Impossible aujourd'hui, ne pas réessayer sans raison : cartes postales de Gallica (refuse les robots), relief hors de France (images IGN limitées à la France). Limites dites à l'écran : lumière des villes et occupation du sol sont des estimations.
