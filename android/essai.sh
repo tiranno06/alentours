@@ -18,10 +18,10 @@ trap 'kill $SRV $EMU 2>/dev/null || true' EXIT
 A="$ANDROID_HOME/platform-tools/adb"; P=fr.alentours.app
 for _ in $(seq 120); do [ "$("$A" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
 [ "$("$A" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { echo "❌ le téléphone simulé n'a pas démarré"; tail -20 "$D/emu.log"; exit 1; }
-sleep 8; "$A" shell 'input keyevent 82; wm dismiss-keyguard'
+sleep 8; "$A" shell 'input keyevent 82; wm dismiss-keyguard; settings put global hide_error_dialogs 1' # les autres applications du téléphone simulé figent parfois ; Alentours est surveillée plus bas
 photo() { "$A" exec-out screencap -p > "$SORTIE/$1.png"; }
 ecran() { "$A" shell uiautomator dump /sdcard/e.xml > /dev/null 2>&1 || true; "$A" exec-out cat /sdcard/e.xml 2>/dev/null || true; }
-rate() { echo "❌ $1"; photo echec; ecran | grep -o 'text="[^"]\+"' | head -30; "$A" logcat -d | grep -E ' Alentours *:|E AndroidRuntime|chromium|ForegroundService' | tail -40; exit 1; }
+rate() { echo "❌ $1"; photo echec; ecran | grep -o 'text="[^"]\+"' | head -30; "$A" logcat -d | grep -E ' Alentours *:|E AndroidRuntime|chromium|ANR in' | tail -40; exit 1; }
 attendre() { for _ in $(seq 30); do ecran | grep -qiE "$1" && return 0; sleep 1; done; rate "« $1 » n'apparaît pas"; }
 toucher() { attendre "text=\"$1\""; local b; b=$(ecran | grep -oiE "text=\"$1\"[^>]*bounds=\"[^\"]+\"" | head -1 | grep -oE '[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+' | tr '][' ',,'); IFS=, read -r x1 y1 _ x2 y2 <<< "$b"; "$A" shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); }
 version() { "$A" shell dumpsys package $P | grep -m1 -oE 'versionCode=[0-9]+' | cut -d= -f2; }
@@ -29,15 +29,15 @@ devenir() { for _ in $(seq 40); do [ "$(version)" = "$1" ] && { sleep 6; return 
 ouvrir() { for _ in 1 2 3; do "$A" shell am start -W -n $P/.Accueil > /dev/null; sleep 3; "$A" shell pidof $P > /dev/null && return 0; done; rate "l'application ne s'ouvre pas"; }
 
 "$A" install "$D/v1.apk"; ouvrir; attendre "Carcassonne"; sleep 6; photo 1-accueil; echo "✔ le site s'ouvre dans l'application"
-"$A" logcat -d | grep -E "FATAL EXCEPTION" && rate "l'application a planté"
+"$A" logcat -d | grep -E "FATAL EXCEPTION|ANR in $P" && rate "l'application a planté"
 avis() { "$A" shell dumpsys notification --noredact | tr -d '\r' | grep -E "android.title=|NotificationRecord.*$P"; }
 "$A" shell am start -W -a android.intent.action.VIEW -d "'geo:0,0?q=43.2121,2.3537(Lieu partage)'" $P > /dev/null; attendre "autour de Lieu partage|Lieu partage"; photo 1b-partage; echo "✔ lieu reçu d'une autre application"
 "$A" shell pm grant $P android.permission.ACCESS_FINE_LOCATION; "$A" shell pm grant $P android.permission.ACCESS_COARSE_LOCATION; "$A" shell pm grant $P android.permission.POST_NOTIFICATIONS
-for _ in $(seq 60); do ecran | grep -q 'text="Agrandir le panneau"' && break; sleep 1; done; toucher "Agrandir le panneau"; sleep 3; photo 1c-panneau # le bouton est plus bas dans le panneau
+for _ in $(seq 60); do ecran | grep -q 'text="Agrandir le panneau"' && break; sleep 1; done; toucher Plan; sleep 3; toucher "Agrandir le panneau"; sleep 3; photo 1c-panneau # le bouton est plus bas dans le panneau
 toucher "M.avertir en marchant"; attendre "Ne plus m.avertir"; photo 1c-balade; "$A" logcat -d | grep -E "balade : [0-9]+ lieux" || rate "la balade n'a pas commencé"
 for i in $(seq 20); do "$A" emu geo fix "2.353$((i % 10))" 43.2121 > /dev/null; sleep 3; "$A" logcat -d | grep -q "avis donné" && break; done; "$A" logcat -d | grep -q "avis donné" || rate "aucun avis pendant la balade"
 "$A" shell cmd statusbar expand-notifications; sleep 3; photo 1d-avis; avis | head -8; "$A" shell cmd statusbar collapse; sleep 1; toucher "Ne plus m.avertir"; attendre "M.avertir en marchant"; echo "✔ averti pendant une balade, puis arrêt"
-"$A" logcat -d | grep -E "FATAL EXCEPTION" && rate "l'application a planté"
+"$A" logcat -d | grep -E "FATAL EXCEPTION|ANR in $P" && rate "l'application a planté"
 publier 2; "$A" shell input keyevent 3; sleep 2; ouvrir; attendre "Nouvelle version"; photo 2-accord; toucher Continuer; sleep 2; "$A" shell appops set $P REQUEST_INSTALL_PACKAGES allow
 ouvrir; attendre "Carcassonne"; "$A" shell input keyevent 3; devenir 2; echo "✔ première mise à jour, après l'accord"
 publier 3; ouvrir; attendre "Carcassonne"; sleep 40; # Android refuse deux mises à jour silencieuses en moins de 30 secondes
