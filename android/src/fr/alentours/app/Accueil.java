@@ -4,18 +4,16 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
-import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
-import android.provider.MediaStore;
+import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.webkit.GeolocationPermissions;
-import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -26,13 +24,21 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
-import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /** L'écran de l'application : le site Alentours en plein écran. Le contenu suit donc le site ; l'application elle-même se met à jour par MiseAJour. */
 public final class Accueil extends Activity {
   static final String SITE = "https://tiranno06.github.io/alentours/";
-  private static final int FICHIERS = 1, POSITION = 2;
+  private static final int FICHIERS = 1, POSITION = 2, BALADE = 3;
+  private static final String LIEU = "fr.alentours.app.LIEU";
   static Accueil visible;
   private FrameLayout cadre;
   private WebView vue;
@@ -40,6 +46,9 @@ public final class Accueil extends Activity {
   private GeolocationPermissions.Callback position;
   private String origine;
   private AlertDialog question;
+  private Pont pont;
+  private String aVeiller;
+  private final AtomicReference<String> arrive = new AtomicReference<>();
 
   @Override protected void onCreate(Bundle etat) {
     super.onCreate(etat);
@@ -53,6 +62,7 @@ public final class Accueil extends Activity {
     setContentView(cadre);
     preparerRetour();
     ouvrir(etat);
+    if (etat == null) accueillir(getIntent());
     Veille.programmer(this);
   }
 
@@ -67,7 +77,8 @@ public final class Accueil extends Activity {
     r.setAllowFileAccess(false);
     r.setAllowContentAccess(false);
     r.setTextZoom(100);
-    vue.addJavascriptInterface(new Pont(), "AppAlentours");
+    if (pont == null) pont = new Pont(this);
+    vue.addJavascriptInterface(pont, "AppAlentours");
     vue.setWebViewClient(new Page());
     vue.setWebChromeClient(new Demandes());
     cadre.addView(vue, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -111,6 +122,7 @@ public final class Accueil extends Activity {
 
   @Override protected void onDestroy() {
     if (question != null) question.dismiss();
+    pont.fermer();
     vue.destroy();
     super.onDestroy();
   }
@@ -134,21 +146,101 @@ public final class Accueil extends Activity {
 
   void dire(String mot) { Toast.makeText(this, mot, Toast.LENGTH_LONG).show(); }
 
-  /** Ce que le site peut demander à l'application : ranger la sauvegarde dans les Téléchargements. */
-  private final class Pont {
-    @JavascriptInterface public boolean enregistrer(String nom, String texte) {
-      try {
-        ContentValues v = new ContentValues();
-        v.put(MediaStore.Downloads.DISPLAY_NAME, nom.replaceAll("[^\\w.-]", "_"));
-        v.put(MediaStore.Downloads.MIME_TYPE, "application/json");
-        Uri u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
-        try (OutputStream s = getContentResolver().openOutputStream(u)) {
-          s.write(texte.getBytes(StandardCharsets.UTF_8));
-        }
-        return true;
-      } catch (Exception e) {
-        return false;
+  // ── ce qui arrive d'une autre application, d'un avis ou du widget ──
+  static Intent versLieu(android.content.Context c, JSONObject lieu) { return new Intent(c, Accueil.class).setAction(LIEU).putExtra(LIEU, lieu.toString()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); }
+
+  @Override protected void onNewIntent(Intent i) {
+    super.onNewIntent(i);
+    setIntent(i);
+    accueillir(i);
+  }
+
+  private void accueillir(Intent i) {
+    if (i == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+    try {
+      if (LIEU.equals(i.getAction())) {
+        recu(new JSONObject().put("lieu", new JSONObject(String.valueOf(i.getStringExtra(LIEU)))));
+        return;
       }
+      CharSequence t = Intent.ACTION_SEND.equals(i.getAction()) ? i.getCharSequenceExtra(Intent.EXTRA_TEXT) : Intent.ACTION_VIEW.equals(i.getAction()) ? i.getDataString() : null;
+      if (t == null) return;
+      String texte = t.toString().substring(0, Math.min(t.length(), 3000));
+      new Thread(() -> {
+        try {
+          recu(new JSONObject().put("texte", texte + suivre(texte)));
+        } catch (JSONException e) {
+          Log.w("Alentours", "partage illisible");
+        }
+      }).start();
+    } catch (JSONException e) {
+      Log.w("Alentours", "lieu illisible");
+    }
+  }
+
+  /** Un lien court de Google Maps ne dit pas où est le lieu : demander l'adresse complète, sans ouvrir la page. */
+  private static String suivre(String texte) {
+    Matcher m = Pattern.compile("https://maps\\.app\\.goo\\.gl/[\\w?=&-]+").matcher(texte);
+    if (!m.find()) return "";
+    try {
+      HttpURLConnection h = (HttpURLConnection) new URL(m.group()).openConnection();
+      h.setInstanceFollowRedirects(false);
+      h.setConnectTimeout(6000);
+      h.setReadTimeout(6000);
+      String suite = h.getHeaderField("Location");
+      h.disconnect();
+      return suite == null ? "" : "\n" + suite;
+    } catch (Exception e) {
+      return ""; // le nom du lieu suffira peut-être
+    }
+  }
+
+  private void recu(JSONObject x) {
+    arrive.set(x.toString());
+    signaler("recu", "");
+  }
+
+  String prendre() {
+    String x = arrive.getAndSet(null);
+    return x == null ? "" : x;
+  }
+
+  /** Prévient la page, si elle est là. */
+  void signaler(String quoi, String detail) {
+    runOnUiThread(() -> {
+      if (!isDestroyed()) vue.evaluateJavascript("dispatchEvent(new CustomEvent('" + quoi + "',{detail:'" + detail + "'}))", null);
+    });
+  }
+
+  // ── alerte pendant une balade ──
+  void veiller(String lieux) {
+    aVeiller = lieux;
+    List<String> p = new ArrayList<>();
+    if (!permis(Manifest.permission.ACCESS_FINE_LOCATION)) p.addAll(List.of(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION));
+    if (android.os.Build.VERSION.SDK_INT >= 33 && !permis(Manifest.permission.POST_NOTIFICATIONS)) p.add(Manifest.permission.POST_NOTIFICATIONS);
+    if (p.isEmpty()) partir();
+    else requestPermissions(p.toArray(new String[0]), BALADE);
+  }
+
+  private boolean permis(String p) { return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
+
+  private void partir() {
+    String lieux = aVeiller;
+    aVeiller = null;
+    if (lieux == null) return;
+    if (!permis(Manifest.permission.ACCESS_FINE_LOCATION)) {
+      signaler("veille", "position"); // à 2 km près, être averti à 300 m n'a pas de sens
+      return;
+    }
+    if (!getSystemService(android.app.NotificationManager.class).areNotificationsEnabled()) {
+      signaler("veille", "avis");
+      return;
+    }
+    try {
+      Balade.demarrer(this, lieux);
+      vue.postDelayed(() -> signaler("veille", Balade.active ? "oui" : "non"), 800);
+    } catch (Exception e) {
+      Log.w("Alentours", "balade : " + e.getMessage());
+      signaler("veille", "non");
     }
   }
 
@@ -166,7 +258,7 @@ public final class Accueil extends Activity {
 
     @Override public void onReceivedError(WebView v, WebResourceRequest d, WebResourceError e) {
       if (!d.isForMainFrame()) return;
-      android.util.Log.w("Alentours", "page : " + e.getErrorCode() + " " + e.getDescription()); // la page d'attente réessaie toutes les 5 secondes
+      Log.w("Alentours", "page : " + e.getErrorCode() + " " + e.getDescription()); // la page d'attente réessaie toutes les 5 secondes
       v.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><meta http-equiv=refresh content='5;url=" + SITE + "'><body style='background:#030509;color:#e8eef5;font:18px sans-serif;display:grid;place-content:center;height:90vh;text-align:center;margin:24px'>"
         + "<p>Pas de connexion à internet.<br>Nouvel essai dans un instant…</p><p><a style='color:#9fd0ff' href='" + SITE + "'>Réessayer</a></p>", "text/html", "utf-8", null);
     }
@@ -212,6 +304,7 @@ public final class Accueil extends Activity {
   }
 
   @Override public void onRequestPermissionsResult(int n, String[] noms, int[] r) {
+    if (n == BALADE) partir();
     if (n != POSITION || position == null) return;
     position.invoke(origine, checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED, false);
     position = null;

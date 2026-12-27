@@ -82,7 +82,7 @@ async function chercher() {
     if (panne && !E.pannes.includes(t.nom)) E.pannes.push(t.nom);
     if (ancienne) E.anciennes.push(ancienne);
     brut.push(...L2); E.attente--;
-    E.lieux = C.fusionner(brut, la, lo, E.km); peindre();
+    E.lieux = C.fusionner(brut, la, lo, E.km); peindre(); if (!E.attente) document.dispatchEvent(new CustomEvent('lieux-prets', { detail: { lieux: E.lieux, endroit: E.endroit } }));
   }));
 }
 async function chercherMeteo() {
@@ -104,6 +104,10 @@ export async function surprise() {
   for (let i = 0; i < 12; i++) { const L2 = (await monumentsDes([index.cases[Math.floor(Math.random() * index.cases.length)]])).filter(x => x.photo && x.article && ['chateau', 'fort', 'ruine', 'pierre', 'religieux', 'grotte'].includes(x.famille)); if (!L2.length) continue; const x = L2[Math.floor(Math.random() * L2.length)]; route.set(x.id, x); document.dispatchEvent(new CustomEvent('chercher-ici', { detail: { la: x.la, lo: x.lo, nom: nomDe(x), fiche: x.id } })); return; }
 }
 export const ouvrirFiche = id => ouvrir(id);
+export async function ouvrirLieu(x) { // un lieu dont on ne connaît que la position : sa fiche complète si on la retrouve
+  const y = trouver(x.id) || (await monumentsDes(C.carres(x.la, x.lo, .1)).catch(() => [])).find(m => m.id === x.id) || C.lieuxDePoints(await lirePoints(x.la, x.lo, .5).catch(() => [])).find(m => m.id === x.id); route.set(x.id, y || x); ouvrir(x.id);
+}
+export async function pourBalade() { const { la, lo } = E.endroit, [M, P] = await Promise.all([monumentsDes(C.carres(la, lo, 25)), lirePoints(la, lo, 25).catch(() => [])]); return C.aSignaler([...M, ...C.lieuxDePoints(P), ...E.lieux], E.carnet, la, lo); }
 
 const couleur = x => FAMILLES[x.famille]?.[1] || '#e8eef5';
 const statut = x => E.carnet[x.id]?.statut || '';
@@ -333,6 +337,7 @@ async function souvenir() { const x = E.carnet[E.ouvert] || trouver(E.ouvert), b
 let parle = false; const voix = () => window.AppAlentours?.lire ? 'app' : 'speechSynthesis' in window ? 'web' : '';
 function taire() { if (!parle) return; parle = false; if (voix() === 'app') window.AppAlentours.taire(); else speechSynthesis.cancel(); const b = document.querySelector('[data-fait=ecouter]'); if (b) b.textContent = 'Écouter'; }
 function ecouter(b) { if (parle) return taire(); const t = [...$('histoire').querySelectorAll('p:not(.source):not(.panne)')].map(p => p.innerText).join(' '); if (!t) return; parle = true; b.textContent = 'Arrêter la lecture'; if (voix() === 'app') return window.AppAlentours.lire(t); const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; u.onend = taire; speechSynthesis.speak(u); }
+addEventListener('lecture-finie', taire);
 // La note est enregistrée pendant la frappe, pour la fiche où elle a été écrite.
 let minuterieNote, noteEnAttente = null;
 function enregistrerNote() { clearTimeout(minuterieNote); const n = noteEnAttente; noteEnAttente = null; if (n) ecrire(n.id, { note: n.texte }); }

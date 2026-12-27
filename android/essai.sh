@@ -4,7 +4,7 @@
 set -euo pipefail
 ICI=$(cd "$(dirname "$0")/.." && pwd); SORTIE=$(mkdir -p "$1" && cd "$1" && pwd); D=$(mktemp -d); export ANDROID_AVD_HOME="$D/avd"; mkdir -p "$D/avd" "$D/srv/application"
 IMG="system-images;android-35;google_apis;x86_64"; SDK="$ANDROID_HOME/cmdline-tools/latest/bin"; yes 2>/dev/null | "$SDK/sdkmanager" "$IMG" emulator platform-tools > /dev/null || true
-(cd "$ICI" && cp -r index.html style.css manifest.webmanifest js images polices vendor icone* "$D/srv/"); cp -r "$ICI/android" "$D/android"
+(cd "$ICI" && cp -r index.html style.css manifest.webmanifest donnees js images polices vendor icone* "$D/srv/"); cp -r "$ICI/android" "$D/android"
 sed -i 's#https://tiranno06.github.io/alentours/#http://10.0.2.2:8123/#' "$D/android/src/fr/alentours/app/Accueil.java"; sed -i 's#usesCleartextTraffic="false"#usesCleartextTraffic="true"#' "$D/android/AndroidManifest.xml"
 sed -i 's#< 10 \* MINUTE#< 0#' "$D/android/src/fr/alentours/app/MiseAJour.java" # l'essai n'attend pas dix minutes
 export CLE_MDP=essai-local; for k in bonne autre; do keytool -genkeypair -storetype PKCS12 -keystore "$D/$k.p12" -storepass "$CLE_MDP" -alias e -keyalg RSA -keysize 2048 -dname "CN=$k" 2>/dev/null; done
@@ -29,6 +29,13 @@ devenir() { for _ in $(seq 40); do [ "$(version)" = "$1" ] && { sleep 6; return 
 ouvrir() { for _ in 1 2 3; do "$A" shell am start -W -n $P/.Accueil > /dev/null; sleep 3; "$A" shell pidof $P > /dev/null && return 0; done; rate "l'application ne s'ouvre pas"; }
 
 "$A" install "$D/v1.apk"; ouvrir; attendre "Carcassonne"; sleep 6; photo 1-accueil; echo "✔ le site s'ouvre dans l'application"
+"$A" logcat -d | grep -E "FATAL EXCEPTION" && rate "l'application a planté"
+avis() { "$A" shell dumpsys notification --noredact | tr -d '\r' | grep -E "android.title=|NotificationRecord.*$P"; }
+"$A" shell am start -W -a android.intent.action.VIEW -d "'geo:0,0?q=43.2121,2.3537(Lieu partage)'" $P > /dev/null; attendre "autour de Lieu partage|Lieu partage"; photo 1b-partage; echo "✔ lieu reçu d'une autre application"
+"$A" shell pm grant $P android.permission.ACCESS_FINE_LOCATION; "$A" shell pm grant $P android.permission.ACCESS_COARSE_LOCATION; "$A" shell pm grant $P android.permission.POST_NOTIFICATIONS
+toucher "M.avertir en marchant"; attendre "Ne plus m.avertir"; photo 1c-balade; "$A" logcat -d | grep -E "balade : [0-9]+ lieux" || rate "la balade n'a pas commencé"
+for i in $(seq 20); do "$A" emu geo fix "2.353$((i % 10))" 43.2121 > /dev/null; sleep 3; "$A" logcat -d | grep -q "avis donné" && break; done; "$A" logcat -d | grep -q "avis donné" || rate "aucun avis pendant la balade"
+"$A" shell cmd statusbar expand-notifications; sleep 3; photo 1d-avis; avis | head -8; "$A" shell cmd statusbar collapse; sleep 1; toucher "Ne plus m.avertir"; attendre "M.avertir en marchant"; echo "✔ averti pendant une balade, puis arrêt"
 "$A" logcat -d | grep -E "FATAL EXCEPTION" && rate "l'application a planté"
 publier 2; "$A" shell input keyevent 3; sleep 2; ouvrir; attendre "Nouvelle version"; photo 2-accord; toucher Continuer; sleep 2; "$A" shell appops set $P REQUEST_INSTALL_PACKAGES allow
 ouvrir; attendre "Carcassonne"; "$A" shell input keyevent 3; devenir 2; echo "✔ première mise à jour, après l'accord"

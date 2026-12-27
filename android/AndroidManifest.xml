@@ -9,12 +9,23 @@
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
   <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+  <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>
   <uses-feature android:name="android.hardware.location" android:required="false" />
   <application android:label="@string/nom" android:icon="@mipmap/lanceur" android:theme="@style/Theme" android:usesCleartextTraffic="false" android:dataExtractionRules="@xml/sauvegarde">
     <activity android:name=".Accueil" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale">
       <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+      <intent-filter android:label="@string/nom"><action android:name="android.intent.action.SEND" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="text/plain" /></intent-filter>
+      <intent-filter android:label="@string/nom"><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="geo" /></intent-filter>
     </activity>
     <receiver android:name=".MiseAJour" android:exported="false" />
+    <receiver android:name=".Vignette" android:exported="false" android:label="@string/nom">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/vignette" />
+    </receiver>
+    <service android:name=".Balade" android:exported="false" android:foregroundServiceType="location" />
     <service android:name=".Veille" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
   </application>
 </manifest>

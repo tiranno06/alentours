@@ -341,3 +341,19 @@ export function endroitsSombres(V, P, la, lo) { // P : points accessibles ; rend
   const pres = V.filter(v => Math.abs(v[0] - la) < 1.3 && Math.abs(v[1] - lo) < 1.8), ici = lueur(pres, la, lo), R = []; let mieux = ici;
   for (const [min, max] of [[0, 10], [10, 25], [25, 45]]) { let m = null; for (const p of P) { if (p.distance < min * 1000 || p.distance >= max * 1000) continue; const l = lueur(pres, p.la, p.lo); if (!m || l < m.lueur) m = { ...p, lueur: l }; } if (m && m.lueur < mieux * .65) { R.push(m); mieux = m.lueur; } } return { ici, endroits: R };
 }
+
+// Texte partagé depuis une autre application (Google Maps, OpenStreetMap, un message…) : { la, lo, nom } si une position s'y trouve, sinon { recherche }.
+export function lirePartage(texte) {
+  let t = String(texte || '').slice(0, 4000); for (let i = 0; i < 2; i++) try { t = decodeURIComponent(t); } catch { break; }
+  const N = '(-?\\d{1,2}\\.\\d+)', O = '(-?\\d{1,3}\\.\\d+)', bon = m => { if (!m) return null; const la = +m[1], lo = +m[2]; return Math.abs(la) <= 90 && Math.abs(lo) <= 180 && (la || lo) ? { la, lo } : null; };
+  const lignes = t.split(/\n/).map(l => l.replace(/\b(https?|geo):\S*/g, '').trim()).filter(Boolean), lieu = t.match(/\/place\/([^/@?\n]+)/)?.[1].replace(/\+/g, ' '), entre = t.match(/^geo:[^(\n]*\(([^)\n]+)\)/)?.[1].replace(/\+/g, ' ');
+  const nom = (entre || lieu || (lignes[0] && !/^-?\d+\.\d+/.test(lignes[0]) ? lignes[0] : '') || '').replace(/^["«\s]+|["»\s]+$/g, '').slice(0, 80), q = t.match(/[?&]q=([^&\n(]+)/)?.[1].replace(/\+/g, ' ').trim();
+  const p = bon(t.match(new RegExp(`!3d${N}!4d${O}`))) || bon(t.match(new RegExp(`[?&](?:q|query|ll|destination)=(?:loc:)?${N},\\s*${O}`))) || bon(t.match(new RegExp(`mlat=${N}&mlon=${O}`))) || bon(t.match(new RegExp(`geo:${N},${O}`))) || bon(t.match(new RegExp(`@${N},${O}`))) || bon(t.match(new RegExp(`#map=[\\d.]+/${N}/${O}`))) || bon(t.match(new RegExp(`(?:^|\\s|/)${N}\\s*,\\s*${O}(?!\\d)`)));
+  if (p) return { ...p, nom }; const recherche = nom || (q && !/^-?\d/.test(q) ? q.slice(0, 80) : ''); return recherche.length > 2 ? { recherche } : null;
+}
+export const enFrance = (la, lo) => (la > 41 && la < 51.4 && lo > -5.6 && lo < 9.9) || (la > -22 && la < 18.6 && ((lo > -63.5 && lo < -51) || (lo > 44.5 && lo < 56)));
+// Lieux à signaler pendant une balade : ceux du carnet « à voir », puis les plus intéressants autour ; jamais ceux déjà visités.
+export function aSignaler(L, carnet, la, lo, km = 25, max = 1200) {
+  const R = new Map(); for (const x of [...Object.values(carnet).filter(x => x.statut === 'voir'), ...L]) { if (carnet[x.id]?.statut === 'visite' || R.has(x.id) || !(x.article || x.photo || carnet[x.id] || ['cascade', 'moulin', 'vue', 'grotte', 'chateau', 'ruine'].includes(x.famille))) continue; const d = distance(la, lo, x.la, x.lo); if (d <= km * 1000) R.set(x.id, { id: x.id, nom: x.nom || x.type, la: x.la, lo: x.lo, type: FAMILLES[x.famille]?.[0] || '', famille: x.famille, d }); }
+  return [...R.values()].sort((a, b) => a.d - b.d).slice(0, max).map(({ d, ...x }) => x);
+}

@@ -17,6 +17,7 @@ const navigateur = await chromium.launch();
 async function ouvrir(taille, regle = {}) {
   const c = await navigateur.newContext({ serviceWorkers: 'block', acceptDownloads: true, reducedMotion: 'reduce', ...taille }), p = await c.newPage(), erreurs = []; p.setDefaultTimeout(12000);
   p.on('pageerror', e => erreurs.push(e.message));
+  if (regle.app) await p.addInitScript(() => { let oui = false; const dit = d => dispatchEvent(new CustomEvent('veille', { detail: d })); window.AppAlentours = { recu: () => { const x = window.__recu || ''; window.__recu = ''; return x; }, veilleActive: () => oui, veiller: l => { window.__lieux = l; oui = true; setTimeout(() => dit('oui'), 50); }, arreterVeille: () => { oui = false; setTimeout(() => dit('non'), 0); }, widget: l => { window.__widget = l; } }; });
   await p.route(/^https:|\/donnees\//, async r => {
     const u = decodeURIComponent(r.request().url()), json = (j, s = 200) => r.fulfill({ status: s, json: j, headers: { 'access-control-allow-origin': '*' } });
     if (u.includes('/donnees/ciel/')) return r.continue(); if (/donnees\/(population|departements|communes|evenements)/.test(u)) return r.continue(); if (u.includes('/donnees/points/')) return json(u.includes('index') ? { cases: ['47_5'] } : { pharmacie: [[47.501, 5.5, 'Pharmacie <i>']], eau: [[47.502, 5.5]] }); if (u.includes('/donnees/')) return json(MONUMENTS[u.split('/').pop().replace('.json', '')]);
@@ -160,6 +161,13 @@ const ESSAIS = {
     await p.click('nav a[href="#temps"]'); await p.waitForSelector('text=construite avant 1880'); await p.waitForSelector('#t-faits:has-text("Événements ayant")'); await p.waitForSelector('#t-change:has-text("Champs et prés")'); await p.fill('#t-date', '1990-07-14'); await p.click('#t-meteo-form button'); await p.waitForSelector('text=Il faisait beau, et très chaud'); assert.ok(await dansLaPage(p)); assert.deepEqual(erreurs, []);
     const b = await ouvrir(PC, { sans3D: true, panneMeteo: true, panneCiel: true, quota: true }); await b.aller('Alpha'); await b.p.click('nav a[href="#ciel"]'); await b.p.waitForSelector('text=La météo ne répond pas : regarde'); await b.p.waitForSelector('text=La NOAA ne répond pas'); await b.p.waitForSelector('text=Le suivi de la station ne répond pas'); await b.p.waitForSelector('text=1 séisme à moins');
     await b.p.click('nav a[href="#temps"]'); await b.p.fill('#t-date', '1990-07-14'); await b.p.click('#t-meteo-form button'); await b.p.waitForSelector('text=Réessaie demain'); assert.deepEqual(b.erreurs, []);
+  },
+  async 'dans l’application Android : partage, alerte en marchant, widget'() {
+    const { p, erreurs, aller, etat } = await ouvrir(TEL, { sans3D: true, app: true }), recu = x => p.evaluate(y => { window.__recu = JSON.stringify(y); dispatchEvent(new CustomEvent('recu', { detail: '' })); }, x);
+    await aller('Alpha'); await etat('3 lieux'); assert.equal(await p.textContent('#veille'), 'M’avertir en marchant'); await p.$eval('#veille', b => b.click()); await p.waitForSelector('#message:has-text("C’est parti")'); assert.equal(await p.textContent('#veille'), 'Ne plus m’avertir');
+    assert.ok(JSON.parse(await p.evaluate(() => window.__lieux)).some(x => x.id === 'mh:PA1' && x.la === 47.51)); await p.$eval('#veille', b => b.click()); assert.equal(await p.textContent('#veille'), 'M’avertir en marchant');
+    await recu({ texte: 'Beta\nhttps://maps.app.goo.gl/x' }); await p.waitForFunction(() => /autour de Beta/.test(document.getElementById('etat').textContent)); await recu({ texte: 'geo:40.7,-74.0' }); await p.waitForSelector('text=hors de France');
+    await recu({ lieu: { id: 'mh:PA1', nom: 'Test', la: 47.51, lo: 5.5, famille: 'constructor' } }); await p.waitForSelector('#fiche[open], #fiche:not([hidden])'); await p.waitForFunction(() => /Château Test/.test(document.getElementById('fiche').textContent)); assert.deepEqual(erreurs, []);
   },
   async 'ville inconnue'() { const { p, aller } = await ouvrir(TEL); await aller('Zzzzz'); await p.waitForSelector('text=Aucun endroit trouvé'); },
 };

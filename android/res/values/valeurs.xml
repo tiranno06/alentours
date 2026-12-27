@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="nom">Alentours</string>
+  <string name="vignette">Un beau lieu à découvrir près du dernier endroit que tu as regardé.</string>
+  <string name="autre">Un autre</string>
   <color name="fond">#030509</color>
   <style name="Theme" parent="@android:style/Theme.DeviceDefault.NoActionBar">
     <item name="android:windowBackground">@color/fond</item>
