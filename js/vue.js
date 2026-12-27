@@ -36,6 +36,7 @@ export async function voyager(endroit, km, discret) {
   if (!V.scene) return; const moi = ++en_route;
   document.body.classList.toggle('vol', !discret && V.mode === 'relief'); $('cap').textContent = 'En route : ' + endroit.nom;
   try { await V.scene.aller(endroit, km, discret); } catch { /* déjà dit par « prete » */ }
+  if (!V.gestes && V.mode === 'relief') { V.gestes = true; try { if (!localStorage.getItem('alentours_gestes')) { localStorage.setItem('alentours_gestes', '1'); dire(matchMedia('(pointer: coarse)').matches ? 'Un doigt déplace la vue. Deux doigts tournent, penchent et rapprochent.' : 'Glisse pour te déplacer, molette pour te rapprocher, bouton droit pour tourner.', 7000); } } catch { /* navigation privée */ } }
   if (moi === en_route) document.body.classList.remove('vol');
 }
 export async function versEspace() { ++en_route; document.body.classList.remove('vol'); if (V.mode !== 'relief' && V.scene) changerVue('relief'); await V.scene?.espace(); }

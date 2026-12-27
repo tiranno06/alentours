@@ -3,7 +3,9 @@
 import { cadre } from './calculs.js';
 
 const q = encodeURIComponent;
-export const chercherEndroit = texte => 'https://data.geopf.fr/geocodage/search?limit=6&q=' + q(texte);
+// Trois demandes : adresses, communes, lieux connus (monuments, villages…) ; « classerEndroits » les réunit.
+export const chercherEndroit = texte => ['index=address&limit=5', 'index=address&type=municipality&limit=3', 'index=poi&limit=8'].map(x => `https://data.geopf.fr/geocodage/search?${x}&q=${q(texte)}`);
+export const mairie = code => `https://geo.api.gouv.fr/communes/${code}?fields=nom,mairie&format=json`;
 export const nomDuPoint = (la, lo) => `https://geo.api.gouv.fr/communes?lat=${la.toFixed(4)}&lon=${lo.toFixed(4)}&fields=nom,code&format=json`;
 export const meteo = (la, lo) => `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${la.toFixed(2)}&lon=${lo.toFixed(2)}`;
 export const notice = ref => 'https://tabular-api.data.gouv.fr/api/resources/3a52af4a-f9da-4dcc-8110-b07774dfb3bc/data/?page_size=1&Reference__exact=' + q(ref);
@@ -24,11 +26,14 @@ export function carre(couche, la, lo, km, pixels, format) {
   const R = 6378137, x = lo * Math.PI / 180 * R, y = Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360)) * R, d = km * 500;
   return `https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${couche}&STYLES=&CRS=EPSG:3857&BBOX=${[x - d, y - d, x + d, y + d].map(v => v.toFixed(1)).join(',')}&WIDTH=${pixels}&HEIGHT=${pixels}&FORMAT=${format || 'image/jpeg'}`;
 }
-export const ALTITUDES = 'image/x-bil;bits=32', LASER = 'IGNF_LIDAR-HD_MNS_ELEVATION.ELEVATIONGRIDCOVERAGE.WGS84G', TERRAIN = 'ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES';
+export const ALTITUDES = 'image/x-bil;bits=32', LASER = 'IGNF_LIDAR-HD_MNS_ELEVATION.ELEVATIONGRIDCOVERAGE.WGS84G', SURFACE = 'ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES.MNS', TERRAIN = 'ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES';
 export const EPOQUES = [['Aujourd’hui', 'ORTHOIMAGERY.ORTHOPHOTOS'], ['Vers 1950', 'ORTHOIMAGERY.ORTHOPHOTOS.1950-1965', 'image/png'], ['1820-1866', 'GEOGRAPHICALGRIDSYSTEMS.ETATMAJOR40'], ['18e siècle', 'AN-IGNF_GEOGRAPHICALGRIDSYSTEMS.CASSINI']];
 export const contour = (la, lo) => `https://geo.api.gouv.fr/communes?lat=${la.toFixed(4)}&lon=${lo.toFixed(4)}&fields=nom,contour&format=json&geometry=contour`;
 const tuile = (couche, format) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&STYLE=normal&LAYER=${couche}&TILEMATRIXSET=PM&FORMAT=image/${format}&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}`;
 export const FONDS = { plan: tuile('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'png'), photo: tuile('ORTHOIMAGERY.ORTHOPHOTOS', 'jpeg') };
+
+// Contours des bâtiments d'un carré de « km » de côté : ils donnent des murs droits au relief.
+export const batiments = (la, lo, km) => { const d = km / 2 / 111.32, e = d / Math.cos(la * Math.PI / 180); return 'https://data.geopf.fr/wfs?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&SRSNAME=EPSG:4326&COUNT=5000&TYPENAMES=BDTOPO_V3:batiment&PROPERTYNAME=geometrie&CQL_FILTER=' + q(`BBOX(geometrie,${[lo - e, la - d, lo + e, la + d].map(v => v.toFixed(5)).join(',')},'EPSG:4326')`); };
 
 // ── Ma commune ──
 export const commune = (la, lo) => `https://geo.api.gouv.fr/communes?lat=${la.toFixed(4)}&lon=${lo.toFixed(4)}&fields=nom,code,population,surface,codeEpci,codeDepartement&format=json`;

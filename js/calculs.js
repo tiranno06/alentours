@@ -179,3 +179,19 @@ export function lireComptes(x) {
   return { annee: String(x.an || ''), taille: String(x.nomsst1 || '').replace(/ hab$/, ' habitants').replace(/(\d) (?=\d{3}\b)/g, '$1\u00a0'), taxe: n(x.tfb), taxeMoyenne: n(x.tmfb),
     lignes: [['Recettes de l’année', 'prod'], ['Dépenses de l’année', 'charge'], ['Travaux et équipements', 'equip'], ['Dette', 'dette']].map(([nom, k]) => ({ nom, ici: n(x['f' + k]), moyenne: n(x['m' + k]) })).filter(l => l.ici !== null) };
 }
+
+// Réunit adresses, communes et lieux connus. Une commune du nom cherché passe d'abord, puis les monuments, puis le reste.
+const sansAccent = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/^(le|la|les|l) /, '');
+const CONNUS = /monument|chateau|culte|musee|abbaye|vestige|ouvrage militaire|barrage|phare|grotte|gouffre/;
+export function classerEndroits([adresses, communes, lieux], texte) {
+  const but = sansAccent(texte), vus = new Set(), T = [], ajouter = (f, nom, detail, note, code) => T.push({ nom, detail, code, lo: f.geometry.coordinates[0], la: f.geometry.coordinates[1], note });
+  for (const f of [...communes || [], ...adresses || []]) {
+    const p = f.properties, commune = p.type === 'municipality';
+    ajouter(f, p.label, p.context || '', (p.score || 0) + (commune ? sansAccent(p.label) === but ? 1 : 0 : -.02), commune ? p.citycode : undefined);
+  }
+  for (const f of lieux || []) {
+    const p = f.properties, genre = [].concat(p.category || [])[0] || '', nom = p.toponym || ''; if (!nom || genre === 'administratif') continue;
+    const exact = sansAccent(nom) === but; ajouter(f, nom, [genre, [].concat(p.city || [])[0]].filter(Boolean).join(', '), (p.score || 0) + (CONNUS.test(sansAccent([].concat(p.category).join(' '))) ? exact ? .5 : .1 : -.05));
+  }
+  return T.sort((a, b) => b.note - a.note).filter(x => { const c = sansAccent(x.nom) + '|' + x.la.toFixed(2) + x.lo.toFixed(2); return !vus.has(c) && vus.add(c); }).slice(0, 7).map(({ note, ...x }) => x);
+}

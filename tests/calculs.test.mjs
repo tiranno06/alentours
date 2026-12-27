@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../js/calculs.js';
+import { murs } from '../js/murs.js';
 
 test('distance Dijon - Beaune : environ 37 km', () => {
   const d = C.distance(47.322, 5.0415, 47.0241, 4.8389);
@@ -85,4 +86,21 @@ test('comptes : le fichier le plus récent est choisi, une case vide reste vide'
   assert.equal(C.dernierJeu([b + '2022', b + '2023-2024', b + '20090', b + '2025', 'comptes-individuels-des-collectivites']), b + '2025'); assert.equal(C.dernierJeu([]), null);
   const K = C.lireComptes({ an: '2025', nomsst1: 'communes de plus de 100 000 hab', fprod: 10, mprod: null, fdette: null, tfb: 0 });
   assert.equal(K.lignes.length, 1); assert.equal(K.lignes[0].moyenne, null); assert.equal(K.taxe, 0); assert.match(K.taille, /100\u00a0000 habitants/);
+});
+
+test('recherche : la commune du nom cherché passe avant un sommet', () => {
+  const f = (properties, lo, la) => ({ properties, geometry: { coordinates: [lo, la] } });
+  const L = C.classerEndroits([[f({ label: 'Mont Saint Michel 73190 Challes', type: 'locality', score: .95 }, 6, 45.5)], [f({ label: 'Le Mont-Saint-Michel', type: 'municipality', citycode: '50353', score: .65 }, -1.51, 48.61)],
+    [f({ toponym: 'Mont Saint-Michel', category: ['sommet'], city: ['Curienne'], score: .88 }, 6, 45.6), f({ toponym: 'Le Mont-Saint-Michel', category: ['lieu-dit habité'], citycode: ['50353'], score: .8 }, -1.511, 48.636)]], 'mont saint michel');
+  assert.equal(L[0].nom, 'Le Mont-Saint-Michel'); assert.equal(L[0].code, '50353');
+  assert.equal(C.classerEndroits([[f({ label: 'Rue de la Tour Eiffel 59390 Lys', type: 'street', score: .69 }, 3, 50)], [], [f({ toponym: 'Tour Eiffel', category: ['monument'], city: ['Paris'], score: .91 }, 2.29, 48.85)]], 'tour eiffel')[0].detail, 'monument, Paris');
+  assert.deepEqual(C.classerEndroits([[], [], []], 'xyz'), []);
+});
+
+test('murs droits : le toit reste plat jusqu\'au bord et la rue reste basse', () => {
+  const n = 41, t = .02, H = new Float32Array(n * n); // carré de 20 m, un point tous les 50 cm, bâtiment de 10 m de côté et 10 m de haut, bords flous
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const d = Math.max(Math.abs(i - 20), Math.abs(j - 20)) * .5; H[j * n + i] = .01 * Math.max(0, Math.min(1, (6 - d) / 2)); }
+  const c = .00501, M = murs([[[[-c, -c], [c, -c], [c, c], [-c, c], [-c, -c]]]], H, new Float32Array(n * n), n, 0, 0, t);
+  assert.ok(M.nb > 0); assert.ok(H[20 * n + 30] > .0095, 'bord du toit'); assert.ok(H[20 * n + 33] < .0005, 'pied du mur'); assert.ok(M.I.every(i => i < n * n + M.nb));
+  for (let k = 0; k < M.nb; k++) if (M.mur[k] > 1) assert.ok(M.P[k * 3] * M.NO[k * 3] + M.P[k * 3 + 2] * M.NO[k * 3 + 2] > 0, 'tourné vers la rue');
 });
