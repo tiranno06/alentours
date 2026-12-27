@@ -62,3 +62,12 @@ document.querySelector('.vues').addEventListener('click', e => {
   if (d.vue) changerVue(d.vue); else if (d.zoom) V.scene?.rapprocher(d.zoom === '+' ? .62 : 1.6); else if (d.centrer !== undefined) V.scene?.viser(null);
 });
 $('passer').addEventListener('click', () => V.scene?.passer());
+
+// Un tracé (balade, trajet, fichier GPX), dessiné sur le relief et sur la carte à plat. T : [[lon, lat], …] ou null.
+export function tracer(T) { V.trace = T; V.scene?.tracer(T); annoncer('trace', T); }
+// Fichiers et partage : l'application Android s'en charge elle-même, le navigateur sinon.
+export function donnerFichier(nom, contenu, type) {
+  if (window.AppAlentours && typeof contenu === 'string') return window.AppAlentours.enregistrer(nom, contenu) ? 'app' : 'non';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([contenu], { type })); a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return 'oui';
+}
+document.addEventListener('photographier', () => V.scene?.photographier()); // redessine la vue juste avant de la copier

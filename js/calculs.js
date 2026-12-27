@@ -3,7 +3,7 @@
 export const FAMILLES = {
   chateau: ['Châteaux', '#7b3fa0'], religieux: ['Églises et abbayes', '#2463b4'], ruine: ['Ruines et villages disparus', '#c2571a'],
   fort: ['Forts et ouvrages militaires', '#b3202c'], pierre: ['Mégalithes et vestiges', '#5e7a1f'], grotte: ['Grottes et gouffres', '#0f7f86'],
-  mine: ['Anciennes mines et carrières', '#8a6a00'], vue: ['Points de vue', '#d6338a'], monument: ['Autres monuments', '#5b6770'],
+  mine: ['Anciennes mines et carrières', '#8a6a00'], vue: ['Points de vue', '#d6338a'], cascade: ['Cascades', '#1c8fd0'], moulin: ['Moulins', '#a0632d'], lavoir: ['Lavoirs', '#3f8f8a'], arbre: ['Arbres remarquables', '#2f8a3a'], monument: ['Autres monuments', '#5b6770'],
 };
 
 export function esc(s) {
@@ -137,7 +137,7 @@ export function ciel(d) {
 
 // « À voir » d'abord, puis les lieux avec photo et article, puis les plus proches.
 export function idees(L, carnet) {
-  const note = x => (carnet[x.id]?.statut === 'avoir' ? 100 : 0) + (x.photo ? 5 : 0) + (x.article ? 5 : 0) + ({ chateau: 3, ruine: 3, vue: 3, grotte: 2, pierre: 2, fort: 2 }[x.famille] || 0) - x.distance / 5000;
+  const note = x => (carnet[x.id]?.statut === 'avoir' ? 100 : 0) + (x.photo ? 5 : 0) + (x.article ? 5 : 0) + ({ chateau: 3, ruine: 3, vue: 3, cascade: 3, grotte: 2, pierre: 2, fort: 2, arbre: 1 }[x.famille] || 0) - x.distance / 5000;
   return L.filter(x => x.nom && carnet[x.id]?.statut !== 'visite').sort((a, b) => note(b) - note(a));
 }
 
@@ -146,7 +146,7 @@ export function verifierSauvegarde(j) {
   return j.carnet.filter(x => x && typeof x.id === 'string' && Number.isFinite(x.la) && Number.isFinite(x.lo)).map(x => ({
     id: x.id, nom: String(x.nom || ''), famille: FAMILLES[x.famille] ? x.famille : 'monument', type: String(x.type || ''), la: x.la, lo: x.lo, source: String(x.source || ''),
     notice: String(x.notice || ''), photo: String(x.photo || ''), article: String(x.article || ''), statut: ['avoir', 'visite'].includes(x.statut) ? x.statut : '',
-    date: /^\d{4}-\d\d-\d\d$/.test(x.date) ? x.date : '', note: String(x.note || ''), photos: (Array.isArray(x.photos) ? x.photos : []).filter(p => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]*$/.test(p)) }));
+    date: /^\d{4}-\d\d-\d\d$/.test(x.date) ? x.date : '', note: String(x.note || ''), etoiles: Math.max(0, Math.min(5, Math.round(+x.etoiles) || 0)), meteo: String(x.meteo || ''), liste: String(x.liste || ''), dep: String(x.dep || ''), photos: (Array.isArray(x.photos) ? x.photos : []).filter(p => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]*$/.test(p)) }));
 }
 
 // ── Ma commune ──
@@ -181,7 +181,7 @@ export function lireComptes(x) {
 }
 
 // Réunit adresses, communes et lieux connus. Une commune du nom cherché passe d'abord, puis les monuments, puis le reste.
-const sansAccent = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/^(le|la|les|l) /, '');
+export const sansAccent = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/^(le|la|les|l) /, '');
 const CONNUS = /monument|chateau|culte|musee|abbaye|vestige|ouvrage militaire|barrage|phare|grotte|gouffre/;
 export function classerEndroits([adresses, communes, lieux], texte) {
   const but = sansAccent(texte), vus = new Set(), T = [], ajouter = (f, nom, detail, note, code) => T.push({ nom, detail, code, lo: f.geometry.coordinates[0], la: f.geometry.coordinates[1], note });
@@ -258,4 +258,61 @@ export function marees(j, la, lo, maintenant) { // pleines et basses mers, par i
   const h = j?.hourly, z = h?.sea_level_height_msl; if (!z || !z.some(Number.isFinite) || distance(la, lo, j.latitude, j.longitude) > 25000) return null;
   const M = []; for (let i = 1; i < z.length - 1; i++) { const [a, b, c] = [z[i - 1], z[i], z[i + 1]]; if (![a, b, c].every(Number.isFinite) || !((b > a && b >= c) || (b < a && b <= c))) continue; const d = a - 2 * b + c, x = d ? (a - c) / (2 * d) : 0; M.push({ quand: new Date((h.time[i] + x * 3600) * 1000), haute: b > a, h: b - (a - c) * x / 4 }); }
   const i = h.time.findIndex(t => t * 1000 > +maintenant - 18e5), S = z.filter(Number.isFinite); return { marees: M.filter(m => m.quand > maintenant), amplitude: Math.max(...S) - Math.min(...S), eau: h.sea_surface_temperature?.[i] ?? null, vagues: h.wave_height?.[i] ?? null };
+}
+
+// ── balades ──
+const NATURE = { vue: 'Point de vue', cascade: 'Cascade', moulin: 'Moulin', lavoir: 'Lavoir', arbre: 'Arbre remarquable' };
+export const lieuxDePoints = L => L.filter(p => NATURE[p.sorte]).map(p => ({ id: `osm:${p.la},${p.lo}`, nom: majuscule(p.nom), famille: p.sorte, type: NATURE[p.sorte], la: p.la, lo: p.lo, source: 'OpenStreetMap' }));
+export function vers(la, lo, cap, metres) { const r = Math.PI / 180, d = metres / 6371000; return [la + d * Math.cos(cap * r) / r, lo + d * Math.sin(cap * r) / Math.cos(la * r) / r]; } // point à une distance et une direction données
+export function etapesBoucle(L, la, lo, metres, cap) { // un tour en cercle qui part d'ici ; chaque étape rejoint un beau lieu s'il y en a un tout près
+  const r = metres / (2 * Math.PI) / 1.25, [ca, co] = vers(la, lo, cap, r), pris = new Set();
+  return [cap - 90, cap, cap + 90].map(a => {
+    const [x, y] = vers(ca, co, a, r), note = l => distance(x, y, l.la, l.lo) / r - (l.photo ? .15 : 0) - (l.article ? .1 : 0), c = L.filter(l => l.nom && !pris.has(l.id) && distance(x, y, l.la, l.lo) < r * .5 && distance(la, lo, l.la, l.lo) > r * .3).sort((p, q) => note(p) - note(q))[0];
+    if (c) pris.add(c.id); return c ? { la: c.la, lo: c.lo, lieu: c } : { la: x, lo: y, lieu: null };
+  });
+}
+export const longueur = T => T.reduce((s, p, i) => i ? s + distance(T[i - 1][1], T[i - 1][0], p[1], p[0]) : 0, 0); // T : [[lon, lat], …]
+export function reechantillonner(T, n) { // n points à intervalles réguliers
+  const D = [0]; for (let i = 1; i < T.length; i++) D.push(D[i - 1] + distance(T[i - 1][1], T[i - 1][0], T[i][1], T[i][0])); const total = D.at(-1), R = []; if (T.length < 2 || !total) return T.slice(0, 1).map(p => [...p, 0]);
+  for (let k = 0, i = 1; k < n; k++) { const d = total * k / (n - 1); while (i < T.length - 1 && D[i] < d) i++; const u = (d - D[i - 1]) / (D[i] - D[i - 1] || 1); R.push([T[i - 1][0] + (T[i][0] - T[i - 1][0]) * u, T[i - 1][1] + (T[i][1] - T[i - 1][1]) * u, d]); } return R;
+}
+export function denivele(Z, seuil = 5) { // montée et descente ; les petites bosses de mesure ne comptent pas
+  let haut = 0, bas = 0, ref = Z[0]; for (const z of Z) { if (z - ref >= seuil) { haut += z - ref; ref = z; } else if (ref - z >= seuil) { bas += ref - z; ref = z; } } return { montee: Math.round(haut), descente: Math.round(bas), min: Math.min(...Z), max: Math.max(...Z) };
+}
+export const dureeMarche = (metres, montee) => metres / 4500 + montee / 600; // en heures : 4,5 km/h, et une heure de plus tous les 600 m de montée
+export function enDuree(h) { const m = Math.round(h * 12) * 5; return m < 60 ? Math.max(5, m) + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''); }
+export function versGpx(nom, T, etapes = []) {
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Alentours" xmlns="http://www.topografix.com/GPX/1/1">\n${etapes.map(e => `<wpt lat="${e.la.toFixed(6)}" lon="${e.lo.toFixed(6)}"><name>${esc(e.nom)}</name></wpt>`).join('\n')}\n<trk><name>${esc(nom)}</name><trkseg>\n${T.map(p => `<trkpt lat="${p[1].toFixed(6)}" lon="${p[0].toFixed(6)}"></trkpt>`).join('\n')}\n</trkseg></trk>\n</gpx>\n`;
+}
+export function lireGpx(texte) {
+  const lire = sorte => [...String(texte).matchAll(new RegExp(`<(?:\\w+:)?${sorte}\\s([^>]*)>`, 'g'))].map(m => [+(/\blon=["']([^"']+)/.exec(m[1])?.[1] ?? NaN), +(/\blat=["']([^"']+)/.exec(m[1])?.[1] ?? NaN)]).filter(([o, a]) => Math.abs(o) <= 180 && Math.abs(a) <= 90);
+  const T = lire('trkpt'), R = T.length > 1 ? T : lire('rtept'); if (R.length < 2) throw new Error('Ce fichier ne contient pas de tracé.');
+  const nom = /<trk>[\s\S]*?<name>([^<]*)<\/name>/.exec(texte)?.[1]?.replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, '’') || ''; return { nom: nom.trim(), trace: R };
+}
+export function leLong(L, T, ecart) { // les lieux à moins de « ecart » mètres du tracé, dans l'ordre du chemin
+  const n = Math.min(3000, Math.max(2, Math.ceil(longueur(T) / Math.max(60, ecart / 3)))), P = reechantillonner(T, n), G = new Map(), pasDeg = Math.max(.01, ecart / 60000), cle = (a, o) => Math.floor(a / pasDeg) + '/' + Math.floor(o / pasDeg); for (const p of P) { const k = cle(p[1], p[0]); G.has(k) ? G.get(k).push(p) : G.set(k, [p]); }
+  const R = []; for (const l of L) { let m = null; const a = Math.floor(l.la / pasDeg), o = Math.floor(l.lo / pasDeg); for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const p of G.get((a + i) + '/' + (o + j)) || []) { const d = distance(l.la, l.lo, p[1], p[0]); if (d <= ecart && (!m || d < m.detour)) m = { detour: d, le: p[2] }; } if (m) R.push({ ...l, ...m }); } return R.sort((x, y) => x.le - y.le);
+}
+export function repartir(L, total, n) { // au plus n lieux, les mieux documentés de chaque morceau du trajet
+  if (L.length <= n) return L; const note = x => (x.photo ? 2 : 0) + (x.article ? 2 : 0) + ({ chateau: 2, cascade: 2, fort: 1, pierre: 1, vue: 1, ruine: 1 }[x.famille] || 0), C = Array.from({ length: n }, () => null); for (const l of L) { const i = Math.min(n - 1, Math.floor(l.le / total * n)); if (!C[i] || note(l) > note(C[i])) C[i] = l; } return C.filter(Boolean);
+}
+
+// ── carnet ──
+export function badges(carnet) { // [nom, combien, objectif]
+  const V = Object.values(carnet).filter(x => x.statut === 'visite'), f = (...k) => V.filter(x => k.includes(x.famille)).length, deps = new Set(V.map(x => x.dep).filter(Boolean)).size, palier = (n, P) => P.find(p => n < p) || P.at(-1);
+  return [['Lieux visités', V.length, [1, 5, 10, 25, 50, 100, 250, 500]], ['Départements', deps, [1, 3, 5, 10, 25, 50, 101]], ['Châteaux', f('chateau'), [1, 5, 10, 25, 50]], ['Églises et abbayes', f('religieux'), [1, 5, 10, 25, 50]], ['Ruines et forts', f('ruine', 'fort'), [1, 5, 10, 25]], ['Points de vue et cascades', f('vue', 'cascade'), [1, 5, 10, 25]], ['Moulins, lavoirs, arbres', f('moulin', 'lavoir', 'arbre'), [1, 5, 10, 25]], ['Mégalithes et grottes', f('pierre', 'grotte'), [1, 5, 10]], ['Lieux avec tes photos', V.filter(x => x.photos?.length).length, [1, 5, 10, 25, 50]]].map(([nom, n, P]) => ({ nom, n, but: palier(n, P), gagne: P.filter(p => n >= p).length }));
+}
+export function positionPhoto(tampon) { // latitude et longitude écrites dans une photo JPEG, ou null
+  const v = new DataView(tampon); if (v.byteLength < 12 || v.getUint16(0) !== 0xffd8) return null;
+  try {
+    for (let i = 2; i < v.byteLength - 10;) {
+      if (v.getUint8(i) !== 0xff) return null; const m = v.getUint8(i + 1), n = v.getUint16(i + 2); if (m === 0xda) return null;
+      if (m === 0xe1 && v.getUint32(i + 4) === 0x45786966) {
+        const t = i + 10, le = v.getUint16(t) === 0x4949, u16 = o => v.getUint16(t + o, le), u32 = o => v.getUint32(t + o, le), champs = o => Object.fromEntries(Array.from({ length: u16(o) }, (_, k) => [u16(o + 2 + k * 12), o + 2 + k * 12])), gps = champs(u32(4))[0x8825]; if (gps === undefined) return null;
+        const G = champs(u32(gps + 8)), angle = k => { const o = u32(G[k] + 8), f = a => u32(o + a) / (u32(o + a + 4) || 1); return f(0) + f(8) / 60 + f(16) / 3600; }, lettre = k => String.fromCharCode(v.getUint8(t + G[k] + 8)); if (!G[2] || !G[4]) return null;
+        const la = angle(2) * (lettre(1) === 'S' ? -1 : 1), lo = angle(4) * (lettre(3) === 'W' ? -1 : 1); return Number.isFinite(la) && Number.isFinite(lo) && (la || lo) ? { la, lo } : null;
+      }
+      i += 2 + n;
+    }
+  } catch { /* photo abîmée */ } return null;
 }

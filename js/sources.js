@@ -77,3 +77,9 @@ export const entreprises = code => `https://recherche-entreprises.api.gouv.fr/se
 export const communesNommees = nom => `https://geo.api.gouv.fr/communes?nom=${q(nom)}&boost=population&limit=1&fields=nom,code,population,surface,codeEpci,codeDepartement&format=json`;
 export const mer = (la, lo) => `https://marine-api.open-meteo.com/v1/marine?latitude=${la.toFixed(2)}&longitude=${lo.toFixed(2)}&hourly=sea_level_height_msl,sea_surface_temperature,wave_height&forecast_days=3&timeformat=unixtime`;
 export const neige = (la, lo) => `https://api.open-meteo.com/v1/forecast?latitude=${la.toFixed(2)}&longitude=${lo.toFixed(2)}&hourly=snow_depth&daily=snowfall_sum&forecast_days=3&timezone=Europe%2FParis`;
+
+// ── Balades ──
+export const trajet = (P, profil) => { const t = p => p.lo.toFixed(5) + ',' + p.la.toFixed(5), E = P.slice(1, -1).map(t).join('|'); return `https://data.geopf.fr/navigation/itineraire?resource=bdtopo-osrm&profile=${profil}&optimization=${profil === 'car' ? 'fastest' : 'shortest'}&start=${t(P[0])}&end=${t(P.at(-1))}${E ? '&intermediates=' + q(E) : ''}&getSteps=false&getBbox=false&geometryFormat=geojson&distanceUnit=meter&timeUnit=minute`; };
+export const altitudesDe = P => `https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json?resource=ign_rge_alti_wld&zonly=true&lon=${q(P.map(p => p[0].toFixed(5)).join('|'))}&lat=${q(P.map(p => p[1].toFixed(5)).join('|'))}`;
+export const departement = (la, lo) => `https://geo.api.gouv.fr/communes?lat=${la.toFixed(4)}&lon=${lo.toFixed(4)}&fields=nom,code,codeDepartement&format=json`;
+export const meteoRecente = (la, lo, jour) => meteoPassee(la, lo, jour).replace('archive-api.open-meteo.com/v1/archive', 'api.open-meteo.com/v1/forecast');

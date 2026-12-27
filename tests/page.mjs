@@ -19,7 +19,7 @@ async function ouvrir(taille, regle = {}) {
   p.on('pageerror', e => erreurs.push(e.message));
   await p.route(/^https:|\/donnees\//, async r => {
     const u = decodeURIComponent(r.request().url()), json = (j, s = 200) => r.fulfill({ status: s, json: j, headers: { 'access-control-allow-origin': '*' } });
-    if (u.includes('/donnees/ciel/')) return r.continue(); if (u.includes('/donnees/population/')) return r.continue(); if (u.includes('/donnees/points/')) return json(u.includes('index') ? { cases: ['47_5'] } : { pharmacie: [[47.501, 5.5, 'Pharmacie <i>']], eau: [[47.502, 5.5]] }); if (u.includes('/donnees/')) return json(MONUMENTS[u.split('/').pop().replace('.json', '')]);
+    if (u.includes('/donnees/ciel/')) return r.continue(); if (/donnees\/(population|departements)/.test(u)) return r.continue(); if (u.includes('/donnees/points/')) return json(u.includes('index') ? { cases: ['47_5'] } : { pharmacie: [[47.501, 5.5, 'Pharmacie <i>']], eau: [[47.502, 5.5]] }); if (u.includes('/donnees/')) return json(MONUMENTS[u.split('/').pop().replace('.json', '')]);
     if (u.includes('geocodage')) { const [n, c2] = Object.entries(VILLES).find(([n]) => u.includes(n)) || []; return json({ features: n ? [{ geometry: { coordinates: c2 }, properties: { label: n, context: 'Essai' } }] : [] }); }
     if (u.includes('/wms-r')) { // faux relief : une bosse, et une image quelconque
       if (!regle.relief) return r.abort();
@@ -43,11 +43,14 @@ async function ouvrir(taille, regle = {}) {
     if (u.includes('swpc.noaa')) return regle.panneCiel ? json({}, 500) : json([{ time_tag: new Date().toISOString().slice(0, 19), kp: 8.33, observed: 'predicted' }]);
     if (u.includes('seismicportal')) return json({ features: [{ properties: { evtype: 'ke', mag: 2.6, time: new Date().toISOString(), lat: 47.6, lon: 5.6 } }, { properties: { evtype: 'km', mag: 4, time: new Date().toISOString(), lat: 47.6, lon: 5.6 } }] });
     if (u.includes('inaturalist.org/v1')) return json({ results: [{ count: 5, taxon: { id: 1, name: 'Erithacus rubecula', preferred_common_name: 'rouge-gorge <b>', iconic_taxon_name: 'Aves' } }, { count: 2, taxon: { id: 2, name: 'Amanita muscaria', preferred_common_name: 'amanite tue-mouches', iconic_taxon_name: 'Fungi' } }] });
-    if (u.includes('archive-api')) return regle.quota ? json({}, 429) : json({ daily: { temperature_2m_max: [31.2], temperature_2m_min: [17.8], precipitation_sum: [0], snowfall_sum: [0], sunshine_duration: [36000] } });
+    if (u.includes('archive-api') || u.includes('start_date=')) return regle.quota ? json({}, 429) : json({ daily: { temperature_2m_max: [31.2], temperature_2m_min: [17.8], precipitation_sum: [0], snowfall_sum: [0], sunshine_duration: [36000] } });
     if (u.includes('a86ebc34')) return json({ data: [{ gentile: 'Alphins, Alphines' }] });
     if (u.includes('vigieau')) return json({}, 404);
     if (u.includes('education.gouv')) return json({ results: [{ nom_etablissement: 'École A', type_etablissement: 'Ecole', statut_public_prive: 'Public', latitude: 47.5, longitude: 5.51 }] });
     if (u.includes('fields=nom,code,population') && u.includes('nom=')) return json([{ nom: 'Gamma', code: '21003', population: 10, surface: 100 }]);
+    if (u.includes('/navigation/')) { const P = [...u.matchAll(/(-?\d+\.\d{5}),(-?\d+\.\d{5})/g)].map(m => [+m[1], +m[2]]), T = u.includes('intermediates') ? [P[0], ...P.slice(2), P[1]] : P; return json({ distance: u.includes('car') ? 90000 : 8200, duration: 60, geometry: { type: 'LineString', coordinates: T } }); }
+    if (u.includes('elevation.json')) return json({ elevations: decodeURIComponent(u).match(/lat=([^&]*)/)[1].split('|').map((_, i) => 200 + i) });
+    if (u.includes('fields=nom,code,codeDepartement')) return json([{ nom: 'Alpha', code: '21001', codeDepartement: '21' }]);
     if (u.includes('page/summary')) return json({ extract: 'Histoire du château.' });
     if (u.includes('tabular-api')) return json({ data: [{ Siecle_de_la_campagne_principale_de_construction: '15e siècle' }] });
     return r.abort();
@@ -76,6 +79,19 @@ const ESSAIS = {
       for (const o of ['commune', 'ciel', 'temps', 'explorer']) { await p.click(`nav a[href="#${o}"]`); await p.waitForSelector('#vue-' + o, { timeout: 3000 }); }
       assert.deepEqual(erreurs, []);
     }
+  },
+  async 'balades, filtres et carnet enrichi'() {
+    const { p, erreurs, aller, etat } = await ouvrir(TEL); await aller('Alpha'); await etat('3 lieux');
+    await p.click('[data-action=boucle]'); await p.click('[data-heures="2"]'); await p.waitForSelector('text=Une boucle d’environ 2 h'); assert.match(await p.textContent('#balade'), /8,2 km.*1 h 55.*m de montée/s); assert.ok(await dansLaPage(p));
+    const [t] = await Promise.all([p.waitForEvent('download'), p.click('[data-balade=gpx]')]); const gpx = await fs.readFile(await t.path(), 'utf8'); assert.match(gpx, /<trkpt lat="47\.5/);
+    await p.click('[data-action=route]'); await p.fill('#route input', 'Beta'); await p.click('#route button[value=voiture]'); await p.waitForSelector('text=De Alpha à Beta'); await p.click('[data-balade=fermer]'); assert.ok(await p.isHidden('#balade'));
+    await p.setInputFiles('#fichier-gpx', { name: 'x.gpx', mimeType: 'text/xml', buffer: Buffer.from('<gpx>rien</gpx>') }); await p.waitForSelector('text=ne contient pas de tracé'); await p.setInputFiles('#fichier-gpx', { name: 'x.gpx', mimeType: 'text/xml', buffer: Buffer.from(gpx) }); await p.waitForSelector('#balade h2:has-text("boucle")'); await etat('3 lieux'); await p.click('[data-balade=fermer]');
+    await p.click('[data-pratique]'); await p.waitForSelector('#liste >> text=Eau potable'); await p.click('[data-pratique]');
+    await p.fill('#filtre-nom', 'chateau'); await p.waitForFunction(() => document.querySelectorAll('#liste [data-lieu]').length === 1); await p.click('#liste [data-lieu]');
+    await p.click('[data-statut=visite]'); await p.waitForSelector('#meteo-jour:has-text("beau temps")'); await p.click('[data-etoile="4"]'); await p.fill('#liste-nom', 'Vacances <b>'); await p.press('#liste-nom', 'Tab'); await p.waitForFunction(() => document.querySelector('#listes option'));
+    const [im] = await Promise.all([p.waitForEvent('download'), p.click('#souvenir')]); assert.match(im.suggestedFilename(), /chateau-test\.jpg/i); await p.click('.fermer');
+    await p.click('[data-quoi=carnet]'); await p.waitForSelector('.departements .vu'); assert.match(await p.textContent('.badges'), /Châteaux1 sur 5/); await p.click('[data-liste="Vacances <b>"]'); assert.ok(await dansLaPage(p)); await p.locator('#bilan').scrollIntoViewIfNeeded(); await p.screenshot({ path: process.env.CAPTURE || '/dev/null', type: 'png' }).catch(() => {});
+    assert.deepEqual(erreurs, []);
   },
   async 'une source en panne : nommée, et le reste s’affiche'() {
     const { p, aller, etat } = await ouvrir(PC, { panneIgn: true, panneMeteo: true }); await aller('Alpha'); await etat('Sans réponse pour l’instant : les lieux de l’IGN');

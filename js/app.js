@@ -77,7 +77,8 @@ $('ici').addEventListener('click', () => {
   navigator.geolocation.getCurrentPosition(p => choisirPoint(p.coords.latitude, p.coords.longitude),
     () => dire('Position refusée ou introuvable. Écris plutôt une ville.'), { timeout: 12000, maximumAge: 3e5 });
 });
-document.addEventListener('chercher-ici', e => choisirPoint(e.detail.la, e.detail.lo, e.detail.nom));
+document.addEventListener('chercher-ici', async e => { const d = e.detail; await choisirPoint(d.la, d.lo, d.nom); if (d.fiche) explorer.ouvrirFiche(d.fiche); });
+$('surprise').addEventListener('click', () => explorer.surprise().catch(() => dire('La liste des lieux ne se charge pas.')));
 
 document.querySelector('.departs').addEventListener('click', e => { const b = e.target.closest('[data-la]'); if (b) choisir({ la: +b.dataset.la, lo: +b.dataset.lo, nom: b.firstChild.textContent }); });
 $('espace').addEventListener('click', () => {

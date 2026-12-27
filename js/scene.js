@@ -107,7 +107,7 @@ export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }
   function vider() {
     for (const n of nappes) { pres.remove(n); n.geometry.dispose(); n.material.map.dispose(); n.material.dispose(); }
     tous().forEach(jeter); nappes = []; A = null; N.length = charges.length = 0; if (limite) { pres.remove(limite); limite.geometry.dispose(); limite = null; } envergure = 0; base = 0;
-    if (pointsLieux) { pres.remove(pointsLieux); pointsLieux.geometry.dispose(); pointsLieux = null; } epoque = 0; U.rv.value = 0;
+    if (pointsLieux) { pres.remove(pointsLieux); pointsLieux.geometry.dispose(); pointsLieux = null; } epoque = 0; U.rv.value = 0; trace = null; dessinerTrace();
   }
   const versPoint = (x, z) => { const cs = Math.cos(centre.la * rad), y = my(centre.la) - z / cs; return [(2 * Math.atan(Math.exp(y / 6378.137)) - Math.PI / 2) / rad, centre.lo + x / (rad * 6378.137 * cs)]; };
 
@@ -167,11 +167,22 @@ export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }
     limite = new Q.Mesh(new Q.TubeGeometry(new Q.CatmullRomCurve3(Z, true), Math.min(1600, Z.length * 4), Math.max(.012, envergure * .009), 6, true), new Q.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0, fog: false, depthTest: false })); limite.renderOrder = 30; limite.frustumCulled = false; pres.add(limite);
   }
   function reperer() {
+    dessinerTrace();
     if (pointsLieux) { pres.remove(pointsLieux); pointsLieux.geometry.dispose(); pointsLieux.material.dispose(); pointsLieux = null; }
     if (!centre) return; const X = [], K = [], c = new Q.Color();
     for (const l of liste) { const [x, z] = place(l.la, l.lo); l.p = new Q.Vector3(x, hauteur(x, z) + .012, z); X.push(l.p.x, l.p.y, l.p.z); c.set(l.couleur).convertSRGBToLinear(); K.push(c.r, c.g, c.b); }
     if (!X.length) return; const g = new Q.BufferGeometry(); g.setAttribute('position', new Q.Float32BufferAttribute(X, 3)); g.setAttribute('color', new Q.Float32BufferAttribute(K, 3));
     pointsLieux = new Q.Points(g, new Q.PointsMaterial({ size: 11 * finesse, sizeAttenuation: false, map: rond, vertexColors: true, transparent: true, alphaTest: .4, depthTest: false, fog: false })); pointsLieux.renderOrder = 40; pointsLieux.frustumCulled = false; pres.add(pointsLieux); reveiller();
+  }
+
+  // ── tracés : des points serrés posés sur le relief ──
+  let trace = null, dessinTrace = null;
+  function dessinerTrace() {
+    if (dessinTrace) { pres.remove(dessinTrace); dessinTrace.geometry.dispose(); dessinTrace.material.dispose(); dessinTrace = null; } if (!trace || !centre) return;
+    const X = [], Z = trace.map(([lo, la]) => place(la, lo)), total = Z.reduce((s, p, i) => i ? s + Math.hypot(p[0] - Z[i - 1][0], p[1] - Z[i - 1][1]) : 0, 0), ecart = Math.max(.006, total / 9000);
+    for (let i = 1, reste = 0; i < Z.length; i++) { const [a, b] = Z[i - 1], [c, d] = Z[i], l = Math.hypot(c - a, d - b); for (; reste < l; reste += ecart) { const u = reste / l, x = mel(a, c, u), z = mel(b, d, u); X.push(x, hauteur(x, z) + .003, z); } reste -= l; }
+    if (!X.length) return; const g = new Q.BufferGeometry(); g.setAttribute('position', new Q.Float32BufferAttribute(X, 3));
+    dessinTrace = new Q.Points(g, new Q.PointsMaterial({ color: '#ffd23f', size: 5.5 * finesse, sizeAttenuation: false, map: rond, transparent: true, alphaTest: .4, depthTest: false, fog: false })); dessinTrace.renderOrder = 35; dessinTrace.frustumCulled = false; pres.add(dessinTrace); reveiller();
   }
 
   // ── époques ──
@@ -251,6 +262,11 @@ export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }
     R.clearDepth(); cam.near = Math.max(V.d * .02, .001); cam.far = V.d * 6 + 900; cam.updateProjectionMatrix(); R.render(pres, cam); placer(true);
   }
 
+  function cadrerTrace(T) { // toute la balade à l'écran
+    if (!centre) return; const P = T.map(([lo, la]) => place(la, lo)), xs = P.map(p => p[0]), zs = P.map(p => p[1]), m = f => T => T.reduce((a, b) => f(a, b)), x0 = m(Math.min)(xs), x1 = m(Math.max)(xs), z0 = m(Math.min)(zs), z1 = m(Math.max)(zs), lim = A ? A.t * .46 : 12, b = v => Math.max(-lim, Math.min(lim, v));
+    cible.x = b((x0 + x1) / 2); cible.z = b((z0 + z1) / 2); serre = false; zoom = Math.max(.1, Math.min(120, Math.max(x1 - x0, z1 - z0, .2) * 1.9 / REGLAGE.explorer[0])); tire.b = -22; bientot(); reveiller();
+  }
+
   // ── étiquettes ──
   const boites = new Map(), v3 = new Q.Vector3(); let ecran = [];
   function placer(oui) {
@@ -326,7 +342,7 @@ export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }
     rayon(km) { if (centre && A && largeur(km) > A.km + .1) chargerGrand(km); },
     ambiance(o) { if (o === ambiance) return; ambiance = o; zoom = 1; tire.b = 0; if (o !== 'temps' && epoque) changerEpoque(0); bientot(); reveiller(); },
     lieux(l, noms) { liste = l; for (const [id, b] of boites) if (!noms.includes(id)) { b.remove(); boites.delete(id); } nommes = noms; reperer(); },
-    nbLieux: () => liste.length, epoque: changerEpoque, rideau, rapprocher, reveiller, marge(g, b) { marge = { gauche: g, bas: b }; reveiller(); }, pause(p) { pause = p; if (!p) { taille(); } },
+    photographier() { if (!pause) image(0); }, nbLieux: () => liste.length, epoque: changerEpoque, rideau, tracer(T) { trace = T; dessinerTrace(); if (T) cadrerTrace(T); }, rapprocher, reveiller, marge(g, b) { marge = { gauche: g, bas: b }; reveiller(); }, pause(p) { pause = p; if (!p) { taille(); } },
   };
   return api;
 }

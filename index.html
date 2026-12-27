@@ -45,6 +45,7 @@
         <button type="button" data-la="48.6361" data-lo="-1.5114">Mont-Saint-Michel<small>Manche</small></button>
         <button type="button" data-la="43.2066" data-lo="2.364">Cité de Carcassonne<small>Aude</small></button>
         <button type="button" data-la="45.8995" data-lo="6.1287">Annecy<small>Haute-Savoie</small></button>
+        <button type="button" id="surprise">Au hasard<small>un beau lieu en France</small></button>
         <button type="button" id="ouvrir-carnet" hidden>Mon carnet<small></small></button>
       </div>
       <p id="application" hidden><a class="bouton" href="application/alentours.apk" download>Installer l’application Android</a></p>
@@ -52,6 +53,8 @@
     <section id="vue-explorer" aria-label="Explorer" hidden>
       <h1 data-titre>Que se cache-t-il près d’ici ?</h1>
       <div id="sortie" hidden></div>
+      <div id="actions" class="puces" hidden><button type="button" data-action="boucle">Balade surprise</button><button type="button" data-action="route">Voir sur ma route</button><button type="button" data-action="surprise">Emmène-moi ailleurs</button><button type="button" data-action="gpx">Ouvrir un tracé GPX</button></div><input type="file" id="fichier-gpx" hidden>
+      <div id="balade" hidden></div>
       <p id="alerte" role="status"></p>
       <div id="resultats">
         <div class="reglages">
@@ -59,7 +62,9 @@
           <label>Rayon <select id="rayon"><option value="5">5 km</option><option value="10">10 km</option><option value="20">20 km</option><option value="30">30 km</option></select></label>
         </div>
         <p id="etat" role="status"></p>
+        <div id="bilan" hidden></div>
         <div id="familles" aria-label="Familles affichées"></div>
+        <div id="filtres" hidden><input type="search" id="filtre-nom" placeholder="Filtrer par nom" aria-label="Filtrer par nom"><select id="filtre-tri" aria-label="Filtrer les lieux"><option value="tout">Tous</option><option value="photo">Avec photo</option><option value="texte">Avec un texte</option><option value="nouveau">Pas dans mon carnet</option></select></div>
         <ul id="liste"></ul>
         <button type="button" id="plus" hidden></button>
         <div id="sauvegarde" hidden>
@@ -115,9 +120,13 @@
   <section class="mon-carnet" aria-label="Mon carnet">
     <div class="choix"><button type="button" data-statut="avoir">À voir</button><button type="button" data-statut="visite">Visité</button></div>
     <p id="quand" hidden><label>Date de la visite <input type="date" id="date"></label></p>
+    <p id="meteo-jour" class="doux"></p>
+    <p id="avis" role="group" aria-label="Ma note" hidden><button type="button" data-etoile="1" aria-label="1 sur 5">☆</button><button type="button" data-etoile="2" aria-label="2 sur 5">☆</button><button type="button" data-etoile="3" aria-label="3 sur 5">☆</button><button type="button" data-etoile="4" aria-label="4 sur 5">☆</button><button type="button" data-etoile="5" aria-label="5 sur 5">☆</button></p>
+    <label>Liste<input type="text" id="liste-nom" list="listes" maxlength="60" placeholder="Vacances, avec les enfants…"></label><datalist id="listes"></datalist>
     <label>Mes notes<textarea id="note" rows="3" maxlength="5000"></textarea></label>
     <ul id="photos"></ul>
     <label class="bouton">Ajouter des photos<input type="file" id="ajout-photo" accept="image/*" multiple></label>
+    <p><button type="button" id="souvenir" data-fait="souvenir" hidden>Image souvenir</button></p>
     <p id="fiche-alerte" class="panne" role="alert"></p>
   </section>
 </dialog>
