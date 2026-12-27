@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; img-src 'self' data: blob: https://data.geopf.fr https://commons.wikimedia.org https://upload.wikimedia.org https://inaturalist-open-data.s3.amazonaws.com https://static.inaturalist.org; connect-src 'self' https://data.geopf.fr https://geo.api.gouv.fr https://api.met.no https://tabular-api.data.gouv.fr https://fr.wikipedia.org https://hubeau.eaufrance.fr https://data.economie.gouv.fr https://api.wheretheiss.at https://services.swpc.noaa.gov https://www.seismicportal.eu https://api.inaturalist.org https://archive-api.open-meteo.com https://api.open-meteo.com https://air-quality-api.open-meteo.com https://marine-api.open-meteo.com https://data.education.gouv.fr https://api.vigieau.gouv.fr https://apicarto.ign.fr https://recherche-entreprises.api.gouv.fr https://api.panoramax.xyz">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; img-src 'self' data: blob: https://data.geopf.fr https://commons.wikimedia.org https://upload.wikimedia.org https://inaturalist-open-data.s3.amazonaws.com https://static.inaturalist.org https://panoramax.openstreetmap.fr https://panoramax.ign.fr https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net; connect-src 'self' https://data.geopf.fr https://geo.api.gouv.fr https://api.met.no https://tabular-api.data.gouv.fr https://fr.wikipedia.org https://hubeau.eaufrance.fr https://data.economie.gouv.fr https://api.wheretheiss.at https://services.swpc.noaa.gov https://www.seismicportal.eu https://api.inaturalist.org https://archive-api.open-meteo.com https://api.open-meteo.com https://air-quality-api.open-meteo.com https://marine-api.open-meteo.com https://data.education.gouv.fr https://api.vigieau.gouv.fr https://apicarto.ign.fr https://recherche-entreprises.api.gouv.fr https://api.panoramax.xyz">
 <title>Alentours : que se cache-t-il près d’ici ?</title>
 <meta name="description" content="Vole de l’espace jusqu’au relief de n’importe quel endroit de France : châteaux, ruines, grottes et points de vue.">
 <meta name="theme-color" content="#030509">
@@ -31,8 +31,10 @@
 <div class="route"><p id="cap" role="status"></p><button type="button" id="passer">Passer le vol</button></div>
 <div class="vues">
   <div role="group" aria-label="Type de vue"><button type="button" data-vue="relief">Relief</button><button type="button" data-vue="plan">Plan</button><button type="button" data-vue="photo">Vue du ciel</button></div>
-  <div class="gestes"><button type="button" data-zoom="+" aria-label="Rapprocher">+</button><button type="button" data-zoom="-" aria-label="Éloigner">−</button><button type="button" data-centrer>Centrer</button></div>
+  <div class="gestes"><button type="button" data-zoom="+" aria-label="Rapprocher">+</button><button type="button" data-zoom="-" aria-label="Éloigner">−</button><button type="button" data-centrer>Centrer</button><button type="button" id="outils">Outils</button></div>
 </div>
+<section id="outil" aria-label="Outils de la vue en relief" hidden></section>
+<div id="manette" hidden><button type="button" data-k="g" aria-label="Tourner à gauche">◀</button><button type="button" data-k="h" aria-label="Avancer">▲</button><button type="button" data-k="b" aria-label="Reculer">▼</button><button type="button" data-k="d" aria-label="Tourner à droite">▶</button></div>
 <div id="rideau" hidden><input type="range" min="0" max="100" value="50" aria-label="Déplacer le rideau entre avant et aujourd’hui"><i></i><span class="g"></span><span class="d">Aujourd’hui</span></div>
 <button type="button" id="chercher-ici" hidden>Chercher autour d’ici</button>
 <main id="panneau">

@@ -31,7 +31,9 @@ async function ouvrir(taille, regle = {}) {
     if (u.includes('851d342f')) return json({ data: u.includes('code_parent') ? [{ code_geo: '21002', libelle_geo: 'Voisine <b>', nb_ventes_whole_maison: 20, med_prix_m2_whole_maison: 2000 }] : [{ code_geo: '21001', libelle_geo: 'Alpha', nb_ventes_whole_maison: 30, med_prix_m2_whole_maison: 1500 }] });
     if (u.includes('data.economie')) return json(u.includes('/records') ? { results: [{ an: '2025', nomsst1: 'communes de 500 à 2000 hab', fprod: 900, mprod: 950, fdette: 100, mdette: 560, tfb: 40, tmfb: 35 }] } : { results: [{ dataset_id: 'comptes-individuels-des-communes-fichier-global-2025' }] });
     if (u.includes('fields=nom,contour')) return json([{ nom: 'Alpha', contour: { type: 'Polygon', coordinates: [[[5.45, 47.45], [5.55, 47.45], [5.55, 47.55], [5.45, 47.55], [5.45, 47.45]]] } }]);
+    if (u.includes('panoramax')) return json({ features: [] });
     if (u.includes('/wfs')) {
+      if (u.includes('detail_orographique') && u.includes('importance')) return json({ features: [{ geometry: { coordinates: [5.5, 47.6] }, properties: { toponyme: 'pic <b>', importance: '1' } }] });
       if (regle.panneIgn) return json({}, 500);
       if (u.includes('date_d_apparition')) return json({ features: Array.from({ length: 30 }, (_, i) => ({ properties: { date_d_apparition: i < 20 ? '1880-01-01Z' : '1965-01-01Z' } })) });
       if (!u.includes('zone_d_activite')) return json({ features: [] });
@@ -121,6 +123,22 @@ const ESSAIS = {
     await p.click('nav a[href="#explorer"]'); await p.waitForFunction(() => window.vue.scene.etat().epoque === 0); assert.ok(!await p.isVisible('#rideau'));
     await p.click('#espace'); await p.waitForSelector('#accueil h1'); assert.deepEqual(erreurs, []);
   },
+  async 'relief : outils de la vue'() {
+    const { p, erreurs, aller, etat } = await ouvrir({ viewport: { width: 480, height: 420 } }, { relief: true }); await aller('Alpha'); await etat('3 lieux'); await p.evaluate(async () => { window.vue = (await import('/js/vue.js')).V; });
+    await p.waitForFunction(() => window.vue.scene.etat().fins[1] && !window.vue.scene.etat().vol, null, { timeout: 25000 }); const cl = q => p.$eval(q, x => x.click()), outil = async k => { if (await p.isHidden('#outil')) await cl('#outils'); else await cl('[data-o=menu]'); await cl(`[data-o=${k}]`); }, sol = (x, z) => p.evaluate(([x, z]) => { const v = window.vue.scene.vie; document.dispatchEvent(new CustomEvent('sol-touche', { detail: v.point(x, z) })); }, [x, z]);
+    await outil('mesure'); await sol(0, 0); await sol(.1, 0); await sol(.1, .1); assert.match(await p.textContent('#outil'), /Distance à plat200 m.*Surface entourée5\s000 m²/s);
+    await outil('soleil'); await p.waitForSelector('#s-texte b'); await cl('[data-jour="06-21"]'); await p.$eval('#s-heure', x => { x.value = 720; x.dispatchEvent(new Event('input', { bubbles: true })); }); assert.match(await p.textContent('#s-texte'), /soleil au sud/);
+    await outil('eau'); await p.$eval('#e-niveau', x => { x.value = 10; x.dispatchEvent(new Event('input', { bubbles: true })); }); assert.match(await p.textContent('#e-texte'), /10 m d’eau/);
+    await outil('panorama'); await p.waitForSelector('.horizon svg'); assert.match(await p.textContent('#outil'), /Pic <b>|Aucun sommet/);
+    assert.deepEqual(erreurs, []);
+  },
+  async 'relief : marche, photos et météo'() {
+    const { p, erreurs, aller, etat } = await ouvrir({ viewport: { width: 480, height: 420 } }, { relief: true }); await aller('Alpha'); await etat('3 lieux'); await p.evaluate(async () => { window.vue = (await import('/js/vue.js')).V; });
+    await p.waitForFunction(() => window.vue.scene.etat().fins[1] && !window.vue.scene.etat().vol, null, { timeout: 25000 }); const cl = q => p.$eval(q, x => x.click()), outil = async k => { if (await p.isHidden('#outil')) await cl('#outils'); else await cl('[data-o=menu]'); await cl(`[data-o=${k}]`); };
+    await outil('photos'); await p.waitForSelector('text=Personne n’a encore photographié'); await outil('meteo'); await p.waitForSelector('#outil b:has-text("12°")');
+    await outil('marche'); await p.waitForSelector('#manette:not([hidden])'); await p.evaluate(() => { window.z0 = window.vue.scene.vie.pied.z; }); await p.keyboard.down('ArrowUp'); await p.waitForFunction(() => window.vue.scene.vie.pied.z < window.z0 - .0005 || Math.abs(window.vue.scene.vie.pied.x) > .0005); await p.keyboard.up('ArrowUp');
+    await p.click('[data-o=fermer]'); assert.ok(await p.isHidden('#outil') && await p.isHidden('#manette')); assert.equal(await p.evaluate(() => window.vue.scene.vie.pied), null); assert.deepEqual(erreurs, []);
+  },
   async 'appareil sans 3D : le plan prend la place'() {
     const { p, erreurs, aller, etat } = await ouvrir(TEL, { sans3D: true }); await aller('Alpha'); await etat('3 lieux'); assert.ok(await p.isVisible('#carte')); assert.ok(!await p.isVisible('[data-vue=relief]'));
     await p.click('nav a[href="#temps"]'); await p.click('[data-epoque="1"]'); await p.waitForSelector('text=ont besoin de la vue en relief'); await p.click('#espace'); assert.deepEqual(erreurs, []);
@@ -147,6 +165,6 @@ const ESSAIS = {
 let rate = 0;
 const lancer = async ([nom, f]) => { const t = Date.now(); try { await f(); console.log('✔', nom, `(${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { rate++; console.log('✘', nom, '\n  ', String(e.stack).slice(0, 700)); } };
 // Le relief occupe tout le processeur quand il n'y a pas de carte graphique : il passe seul, après les autres.
-const T = Object.entries(ESSAIS).filter(([nom]) => !process.argv[2] || nom.includes(process.argv[2])), seul = ([nom]) => nom.startsWith('relief');
+const T = Object.entries(ESSAIS).filter(([nom]) => !process.argv[2] || (process.argv[2] === 'sans-relief' ? !nom.startsWith('relief') : nom.includes(process.argv[2]))), seul = ([nom]) => nom.startsWith('relief');
 await Promise.all(T.filter(x => !seul(x)).map(lancer)); for (const x of T.filter(seul)) await lancer(x);
 await navigateur.close(); serveur.close(); process.exit(rate ? 1 : 0);

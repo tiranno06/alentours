@@ -316,3 +316,8 @@ export function positionPhoto(tampon) { // latitude et longitude écrites dans u
     }
   } catch { /* photo abîmée */ } return null;
 }
+
+export function lirePhotosRue(j, la, lo) { // les plus proches, une par endroit ; seulement depuis les serveurs connus et sous licence libre
+  const L = (j?.features || []).flatMap(f => { const image = f.assets?.sd?.href, p = f.properties || {}, [o, a] = f.geometry?.coordinates || []; return /^https:\/\/(panoramax\.(openstreetmap|ign)\.fr|panoramax-storage-public-fast\.s3\.gra\.perf\.cloud\.ovh\.net)\//.test(image || '') && /^(CC-BY|etalab|CC0|ODbL)/i.test(p.license || '') ? [{ image, date: p.datetime ? new Date(p.datetime).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '', auteur: p['geovisio:producer'] || f.providers?.[0]?.name || 'anonyme', licence: p.license.replace(/-SA-4\.0|-4\.0/, m => m.includes('SA') ? '-SA 4.0' : ' 4.0').replace('etalab-2.0', 'Licence ouverte'), la: a, lo: o, cap: p['view:azimuth'] || 0, distance: distance(la, lo, a, o) }] : []; }).sort((a, b) => a.distance - b.distance), R = [];
+  for (const x of L) if (R.length < 8 && !R.some(r => distance(r.la, r.lo, x.la, x.lo) < 15 && Math.abs(((r.cap - x.cap + 540) % 360) - 180) < 60)) R.push(x); return R;
+}

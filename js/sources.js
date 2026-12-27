@@ -83,3 +83,10 @@ export const trajet = (P, profil) => { const t = p => p.lo.toFixed(5) + ',' + p.
 export const altitudesDe = P => `https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json?resource=ign_rge_alti_wld&zonly=true&lon=${q(P.map(p => p[0].toFixed(5)).join('|'))}&lat=${q(P.map(p => p[1].toFixed(5)).join('|'))}`;
 export const departement = (la, lo) => `https://geo.api.gouv.fr/communes?lat=${la.toFixed(4)}&lon=${lo.toFixed(4)}&fields=nom,code,codeDepartement&format=json`;
 export const meteoRecente = (la, lo, jour) => meteoPassee(la, lo, jour).replace('archive-api.open-meteo.com/v1/archive', 'api.open-meteo.com/v1/forecast');
+
+// ── Outils de la vue en relief ──
+const wfs = (couche, champs, filtre, n) => `https://data.geopf.fr/wfs?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&SRSNAME=EPSG:4326&COUNT=${n}&TYPENAMES=BDTOPO_V3:${couche}${champs ? '&PROPERTYNAME=' + champs : ''}&CQL_FILTER=${q(filtre)}`;
+export const surfacesEau = (la, lo, km) => wfs('surface_hydrographique', 'geometrie', `BBOX(geometrie,${cadre(la, lo, km).join(',')},'EPSG:4326')`, 600);
+export const sommets = (la, lo, km) => wfs('detail_orographique', 'toponyme,importance,geometrie', `BBOX(geometrie,${cadre(la, lo, km).join(',')},'EPSG:4326') AND nature IN ('Sommet','Pic','Volcan') AND toponyme IS NOT NULL`, 5000);
+export const batimentIci = (la, lo) => wfs('batiment', '', `INTERSECTS(geometrie,SRID=4326;POINT(${lo.toFixed(6)} ${la.toFixed(6)}))`, 1);
+export const photosRue = (la, lo, m) => `https://api.panoramax.xyz/api/search?bbox=${cadre(la, lo, m / 1000).join(',')}&limit=300`;

@@ -10,6 +10,7 @@ $('message').addEventListener('click', () => dire(''));
 try {
   V.scene = creer($('toile'), $('etiquettes'), $('voile'), {
     surLieu: id => annoncer('ouvrir-lieu', id),
+    surSol: p => annoncer('sol-touche', p),
     surEtat: e => {
       if (e === 'commune') annoncer('commune-connue', V.scene.nomCommune);
       else if (e === 'perdue') sansRelief('La vue en relief s’est arrêtée. Voici le plan à la place.');
@@ -44,7 +45,7 @@ export function changerAmbiance(o) { ambiance = o; V.scene?.ambiance(o); mesurer
 
 // La place prise par le texte, pour garder le lieu au milieu de ce qui reste visible.
 export function mesurer() {
-  if (!V.scene) return; const p = ($('fiche').open ? $('fiche') : $('panneau')).getBoundingClientRect(), accueil = document.body.classList.contains('accueil');
+  if (!V.scene) return; const p = ($('fiche').open ? $('fiche') : !$('outil').hidden ? $('outil') : $('panneau')).getBoundingClientRect(), accueil = document.body.classList.contains('accueil');
   if (etroit.matches) V.scene.marge(0, Math.min(innerHeight * .62, innerHeight - p.top)); else V.scene.marge(p.right * (accueil ? .7 : 1), 0);
 }
 new ResizeObserver(mesurer).observe($('panneau')); addEventListener('resize', mesurer);

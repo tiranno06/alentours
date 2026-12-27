@@ -7,6 +7,7 @@ import * as explorer from './explorer.js';
 import * as commune from './commune.js';
 import * as ciel from './ciel.js';
 import * as temps from './temps.js';
+import { fermerOutil } from './outils3d.js';
 import { dire, voyager, versEspace, changerAmbiance, mesurer } from './vue.js';
 
 const $ = id => document.getElementById(id);
@@ -23,7 +24,7 @@ function afficherOnglet() {
   document.querySelectorAll('nav a').forEach(a => a.hash.slice(1) === actif ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   document.querySelector('nav u').style.transform = `translateX(${ONGLETS.indexOf(actif) * 100}%)`;
   animerTitre(document.querySelector(vide ? '#accueil h1' : '#vue-' + actif + ' h1'));
-  document.querySelector('.defile').scrollTop = 0; changerAmbiance(actif); if (actif !== 'temps') temps.quitter();
+  document.querySelector('.defile').scrollTop = 0; fermerOutil(); changerAmbiance(actif); if (actif !== 'temps') temps.quitter();
   MODULES[actif]?.montrer(endroit); mesurer();
 }
 function animerTitre(h) { // chaque mot arrive l'un après l'autre
@@ -33,7 +34,7 @@ function choisir(e) {
   endroit = e; saisie++;
   try { localStorage.setItem('alentours_endroit', JSON.stringify(e)); } catch { /* navigation privée */ }
   $('q').value = e.nom; proposer([]); dire(''); $('q').blur();
-  explorer.fermerCarnet(); nommerCommune(''); voyager(e, explorer.rayon()); afficherOnglet();
+  fermerOutil(); explorer.fermerCarnet(); nommerCommune(''); voyager(e, explorer.rayon()); afficherOnglet();
 }
 function proposer(L) {
   propositions = L;
@@ -83,7 +84,7 @@ $('surprise').addEventListener('click', () => explorer.surprise().catch(() => di
 document.querySelector('.departs').addEventListener('click', e => { const b = e.target.closest('[data-la]'); if (b) choisir({ la: +b.dataset.la, lo: +b.dataset.lo, nom: b.firstChild.textContent }); });
 $('espace').addEventListener('click', () => {
   endroit = null; saisie++; $('q').value = ''; dire(''); try { localStorage.removeItem('alentours_endroit'); } catch { /* navigation privée */ }
-  explorer.quitter(); versEspace(); afficherOnglet();
+  fermerOutil(); explorer.quitter(); versEspace(); afficherOnglet();
 });
 document.addEventListener('carnet-ouvert', afficherOnglet);
 const nommerCommune = nom => { $('commune-nom').textContent = nom ? nom + ', à la loupe' : 'Ta commune à la loupe'; };

@@ -1,14 +1,15 @@
 // La scène 3D : de la Terre vue de l'espace jusqu'au relief réel, sans coupure. 1 unité = 1 km.
 // Le lieu choisi est au point 0,0,0 ; x va vers l'est, z vers le sud, y vers le haut.
 import * as S from './sources.js';
-import { murs } from './murs.js';
+import { former, hauteurDans, dansPolygone } from './terrain.js';
+import { completer } from './vie3d.js';
 
-const Q = window.THREE, RT = 6371, rad = Math.PI / 180, GONFLE = 1; // hauteurs vraies
+const Q = window.THREE, RT = 6371, rad = Math.PI / 180;
 const mel = (a, b, k) => a + (b - a) * k, borne = x => Math.max(0, Math.min(1, x)), doux = x => { x = borne(x); return x * x * x * (x * (x * 6 - 15) + 10); }, pas = (a, b, x) => { x = borne((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 const hasard = i => { const s = Math.sin(i * 127.1 + 3) * 43758.5; return s - Math.floor(s); };
 const my = la => Math.log(Math.tan(Math.PI / 4 + la * rad / 2)) * 6378.137;
 
-export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }) {
+export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur, surSol }) {
   const calme = matchMedia('(prefers-reduced-motion: reduce)').matches, tactile = matchMedia('(pointer: coarse)').matches;
   const R = new Q.WebGLRenderer({ canvas: toile, antialias: true });
   let finesse = Math.min(devicePixelRatio, 2);
@@ -46,10 +47,9 @@ export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }
   // A : grand carré du paysage. N : carrés de plus en plus fins autour du point regardé, jusqu'à la finesse maximale de l'IGN
   // (photo : 20 cm par point ; hauteurs : 50 cm). « seuil » : distance de la vue, en km, sous laquelle le carré est chargé.
   const FINS = [{ km: 4.7, n: 320, px: 2048, seuil: 90 }, { km: 1.25, n: 512, px: 2048, seuil: 9 }, { km: .5, n: 500, px: 2500, seuil: 2.6 }, { km: .2, n: 400, px: 1000, seuil: .9 }], N = [], charges = [];
-  const econome = !!navigator.connection?.saveData, tous = () => [A, ...N].filter(Boolean);
+  let qualite = navigator.connection?.saveData ? 'eco' : 'normal'; const econome = () => qualite === 'eco', tous = () => [A, ...N].filter(Boolean);
   const U = { foyer: { value: new Q.Vector2() }, rv: { value: 0 }, rideau: { value: -1 } }; // l'époque nouvelle s'étend en cercle autour du point regardé
   const place = (la, lo) => { const cs = Math.cos(centre.la * rad); return [(lo - centre.lo) * rad * 6378.137 * cs, -(my(la) - my(centre.la)) * cs]; };
-  function hauteurDans(D, x, z) { if (!D) return null; const n = D.n, i = ((x - D.x) / D.t + .5) * (n - 1), j = ((z - D.z) / D.t + .5) * (n - 1); if (i < 0 || j < 0 || i > n - 1 || j > n - 1) return null; const a = Math.min(n - 2, i | 0), b = Math.min(n - 2, j | 0), u = i - a, v = j - b, H = D.H; return mel(mel(H[b * n + a], H[b * n + a + 1], u), mel(H[(b + 1) * n + a], H[(b + 1) * n + a + 1], u), v); }
   const hauteur = (x, z) => { for (let i = N.length - 1; i >= 0; i--) { const h = hauteurDans(N[i], x, z); if (h !== null) return h; } return hauteurDans(A, x, z) ?? A?.plancher ?? 0; };
 
   // Les trous d'une source (mer, zone pas encore relevée) sont comblés par la suivante ; ce qui reste vide vaut NaN.
@@ -69,21 +69,13 @@ export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }
     if (!triangles.has(n)) { const I = new Uint32Array((n - 1) * (n - 1) * 6); let k = 0; for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i, b = a + n; I[k++] = a; I[k++] = b; I[k++] = a + 1; I[k++] = b; I[k++] = b + 1; I[k++] = a + 1; } triangles.set(n, I); }
     return triangles.get(n);
   }
-  function monter(photo, V, n, x, z, km, parent, bati) {
-    const t = km * Math.cos(centre.la * rad), q = t / (n - 1), H = new Float32Array(n * n), hpS = new Float32Array(n * n), bord = parent ? .06 : .14;
-    let bas = Infinity; for (const v of V) if (v < bas) bas = v;
-    const plancher = (bas - base) * GONFLE / 1000;
-    for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) {
-      const u = i / (n - 1), v = j / (n - 1); hpS[k] = parent ? hauteurDans(parent, x - t / 2 + i * q, z - t / 2 + j * q) ?? plancher : plancher;
-      H[k] = Number.isNaN(V[k]) ? hpS[k] : mel(hpS[k], (V[k] - base) * GONFLE / 1000, pas(0, bord, Math.min(u, 1 - u, v, 1 - v)));
-    }
-    const M = bati?.length ? murs(bati, H, hpS, n, x, z, t) : null, total = n * n + (M?.nb || 0), P = new Float32Array(total * 3), NO = new Float32Array(total * 3), UV = new Float32Array(total * 2), hp = new Float32Array(total), mur = new Float32Array(total); hp.set(hpS);
-    for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) {
-      const v = (oui, m) => H[oui && (!M || M.couvert[m] === M.couvert[k]) ? m : k], a = v(i, k - 1) - v(i < n - 1, k + 1), b = v(j, k - n) - v(j < n - 1, k + n), /* pas de mélange entre toit et rue */ l = Math.hypot(a, 2 * q, b); NO[k * 3] = a / l; NO[k * 3 + 1] = 2 * q / l; NO[k * 3 + 2] = b / l;
-      P[k * 3] = x - t / 2 + i * q; P[k * 3 + 1] = H[k]; P[k * 3 + 2] = z - t / 2 + j * q; UV[k * 2] = i / (n - 1); UV[k * 2 + 1] = 1 - j / (n - 1);
-    }
-    if (M) { const d = n * n; P.set(M.P, d * 3); NO.set(M.NO, d * 3); UV.set(M.UV, d * 2); hp.set(M.hp, d); mur.set(M.mur, d); mur.set(M.couvert); }
-    const g = new Q.BufferGeometry(), at = (nom, T, c) => g.setAttribute(nom, new Q.BufferAttribute(T, c)); at('position', P, 3); at('normal', NO, 3); at('uv', UV, 2); at('hp', hp, 1); at('mur', mur, 1); g.setIndex(new Q.BufferAttribute(M ? new Uint32Array(M.I) : maillage(n), 1));
+  // Les calculs se font à côté de la page ; si l'appareil ne le permet pas, dans la page.
+  let ouvrier = null, numero = 0; const reponses = new Map(), abandon = () => { ouvrier = null; for (const f of reponses.values()) f(null); reponses.clear(); };
+  try { ouvrier = new Worker(new URL('./ouvrier.js', import.meta.url), { type: 'module' }); ouvrier.onmessage = ({ data }) => { const f = reponses.get(data.id); reponses.delete(data.id); f?.(data.r || null); }; ouvrier.onerror = abandon; } catch { ouvrier = null; }
+  const calculer = demande => !ouvrier ? Promise.resolve(former(demande)) : new Promise(ok => { const id = ++numero; reponses.set(id, ok); ouvrier.postMessage({ id, demande }); }).then(r => r || former(demande));
+  async function monter(photo, V, n, x, z, km, parent, bati) {
+    const t = km * Math.cos(centre.la * rad), q = t / (n - 1), F = await calculer({ V, n, x, z, t, base, parent: parent && { H: parent.H, n: parent.n, x: parent.x, z: parent.z, t: parent.t }, bati }), { H, plancher } = F;
+    const g = new Q.BufferGeometry(), at = (nom, T, c) => g.setAttribute(nom, new Q.BufferAttribute(T, c)); at('position', F.P, 3); at('normal', F.NO, 3); at('uv', F.UV, 2); at('hp', F.hp, 1); at('mur', F.mur, 1); g.setIndex(new Q.BufferAttribute(F.I || maillage(n), 1));
     const u = { ...U, autre: { value: new Q.Vector2() }, /* 1 si l'image montrée n'est pas la photo d'aujourd'hui */ p0: { value: photo }, mB: { value: photo }, pousse: { value: calme ? 1 : 0 }, trou: { value: new Q.Vector3(0, 0, 0) }, murs: { value: q < .004 ? 1 : 0 } };
     const m = new Q.MeshStandardMaterial({ map: photo, roughness: 1, transparent: true, /* pour passer après les photos à plat */ polygonOffset: !!parent, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.extensions = { derivatives: true };
     m.onBeforeCompile = h => {
@@ -98,13 +90,16 @@ export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }
         float kk=rideau>=0.?step(gl_FragCoord.x,rideau):rv>0.?1.-smoothstep(rv*.9,rv,distance(sol.xz,foyer)):0.;vec4 c0=lue(p0,vUv,raide);c0.rgb=mix(c0.rgb,vec3(.33,.37,.376),smoothstep(.88,.99,min(c0.r,min(c0.g,c0.b)))*(1.-murs));
         vec4 ca=lue(map,vUv,raide),cb=lue(mB,vUv,raide);vec4 cc=mix(mix(c0,ca,ca.a*autre.x),mix(c0,cb,cb.a*autre.y),kk);cc.a=1.;cc.rgb+=vec3(1.,.92,.75)*kk*(1.-kk)*3.;diffuseColor*=mapTexelToLinear(cc);`);
     };
-    const o = new Q.Mesh(g, m); o.frustumCulled = false; pres.add(o);
-    return { o, m, u, H, n, x, z, t, km, plancher, photo, epoques: { 0: photo } };
+    m.shadowSide = Q.FrontSide; const o = new Q.Mesh(g, m); o.frustumCulled = false; o.receiveShadow = o.castShadow = true;
+    const om = o.customDepthMaterial = new Q.MeshDepthMaterial({ depthPacking: Q.RGBADepthPacking }); om.onBeforeCompile = h => { // le trou laissé au carré plus fin ne fait pas d'ombre
+      Object.assign(h.uniforms, { pousse: u.pousse, trou: u.trou }); h.vertexShader = 'attribute float hp;uniform float pousse;varying vec3 sol;\n' + h.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed=vec3(position);transformed.y=mix(hp,position.y,pousse);sol=transformed;'); h.fragmentShader = 'uniform vec3 trou;varying vec3 sol;\n' + h.fragmentShader.replace('#include <map_fragment>', 'if(abs(sol.x-trou.x)<trou.z&&abs(sol.z-trou.y)<trou.z)discard;'); };
+    return { o, m, u, H, n, x, z, t, km, plancher, photo, epoques: { 0: photo }, om };
   }
-  function jeter(D) { if (!D) return; pres.remove(D.o); D.o.geometry.dispose(); D.m.dispose(); Object.values(D.epoques).forEach(z => z.dispose()); }
+  function jeter(D) { if (!D) return; pres.remove(D.o); D.o.geometry.dispose(); D.m.dispose(); D.om.dispose(); Object.values(D.epoques).forEach(z => z.dispose()); }
   const troue = (D, E) => { D.u.trou.value.set(E ? E.x : 0, E ? E.z : 0, E ? E.t * .485 : 0); };
 
   function vider() {
+    vie.vider();
     for (const n of nappes) { pres.remove(n); n.geometry.dispose(); n.material.map.dispose(); n.material.dispose(); }
     tous().forEach(jeter); nappes = []; A = null; N.length = charges.length = 0; if (limite) { pres.remove(limite); limite.geometry.dispose(); limite = null; } envergure = 0; base = 0;
     if (pointsLieux) { pres.remove(pointsLieux); pointsLieux.geometry.dispose(); pointsLieux = null; } epoque = 0; U.rv.value = 0; trace = null; dessinerTrace();
@@ -114,8 +109,8 @@ export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }
   // Charge les carrés fins utiles autour du point regardé. Un carré déjà bien placé reste ; les autres se remplacent sans trou.
   const contient = (P, x, z, t) => Math.abs(P.x - x) + t / 2 < P.t * .47 && Math.abs(P.z - z) + t / 2 < P.t * .47;
   function affiner() {
-    if (!centre || (vol && vol.type === 'montee')) return; const d = but().d, { x, z } = cible;
-    FINS.forEach((f, i) => { if (d > f.seuil || (econome && i > 1)) return; const c = charges[i]; if (!c || Math.max(Math.abs(c.x - x), Math.abs(c.z - z)) > f.km * .2) charger(i, x, z); });
+    if (!centre || (vol && vol.type === 'montee')) return; const d = vie.distance(but().d), { x, z } = cible;
+    FINS.forEach((f, i) => { if (d > f.seuil || (econome() && i > 1)) return; const c = charges[i]; if (!c || Math.max(Math.abs(c.x - x), Math.abs(c.z - z)) > f.km * .2) charger(i, x, z); });
   }
   // Contours des bâtiments, en kilomètres autour du centre ; sans eux le relief s'affiche quand même.
   async function contours(la, lo, km) {
@@ -125,15 +120,16 @@ export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }
   }
   let minuterie; const bientot = () => { clearTimeout(minuterie); minuterie = setTimeout(affiner, 350); };
   function charger(i, x, z) {
-    const f = FINS[i], j = { x, z, dem: demande }, avant = i ? charges[i - 1]?.fini : grand, [la, lo] = versPoint(x, z), km = f.km / Math.cos(centre.la * rad), valide = () => charges[i] === j && j.dem === demande; charges[i] = j;
+    const f = FINS[i], j = { x, z, dem: demande }, px = i === 1 && qualite === 'max' && R.capabilities.maxTextureSize >= 4096 ? 4096 : f.px, avant = i ? charges[i - 1]?.fini : grand, [la, lo] = versPoint(x, z), km = f.km / Math.cos(centre.la * rad), valide = () => charges[i] === j && j.dem === demande; charges[i] = j;
     const deuxFois = f => f().catch(() => new Promise(r => setTimeout(r, 1500)).then(() => { if (!valide()) throw new Error('ancien'); return f(); }));
-    const lu = Promise.all([deuxFois(() => texture(S.carre(S.EPOQUES[0][1], la, lo, km, f.px))), deuxFois(() => altitudes([S.LASER, S.SURFACE, S.TERRAIN], la, lo, km, f.n)), i === 1 ? (j.bati = contours(la, lo, f.km)) : i ? charges[1]?.bati : null]); lu.catch(() => {});
+    const lu = Promise.all([deuxFois(() => texture(S.carre(S.EPOQUES[0][1], la, lo, km, px))), deuxFois(() => altitudes([S.LASER, S.SURFACE, S.TERRAIN], la, lo, km, f.n)), i === 1 ? (j.bati = contours(la, lo, f.km)) : i ? charges[1]?.bati : null, i > 1 ? altitudes([S.TERRAIN], la, lo, km, f.n).catch(() => null) : null]); lu.catch(() => {});
     j.fini = (async () => {
-      const [photo, H, bati] = await lu; await avant; if (!valide()) return photo.dispose();
+      const [photo, H, bati, nu] = await lu; if (nu) for (let k = 0; k < H.length; k++) if (H[k] - nu[k] < 2.6 && H[k] > nu[k]) H[k] = nu[k]; // voitures, passants, parasols : mesurés trop grossièrement, ils feraient des cônes
+      await avant; if (!valide()) return photo.dispose();
       const parent = N.slice(0, i).reverse().find(P => P && contient(P, x, z, f.km)) || A; if (!parent) base = milieu(H);
-      const D = monter(photo, H, f.n, x, z, km, parent, bati); jeter(N[i]); N[i] = D;
+      const D = await monter(photo, H, f.n, x, z, km, parent, bati); if (!valide()) return jeter(D); pres.add(D.o); jeter(N[i]); N[i] = D; if (i === 1) vie.bati = bati || []; if (!i) vie.eaux();
       for (let k = i + 1; k < FINS.length; k++) if (N[k] && !contient(D, N[k].x, N[k].z, N[k].t)) { jeter(N[k]); N[k] = null; if (charges[k] && charges[k].x === D.x && charges[k].z === D.z) continue; charges[k] = null; }
-      reperer(); if (epoque) changerEpoque(epoque, true); bientot(); reveiller();
+      vie.sale(); reperer(); if (epoque) changerEpoque(epoque, true); bientot(); reveiller();
     })().catch(() => { if (valide() && i < 2) surEtat('detail'); });
   }
   // Hors de France, l'image de l'IGN est toute blanche : on la remplace par un gris de brume (même règle dans le relief, plus haut).
@@ -156,7 +152,7 @@ export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }
     const moi = demande, { la, lo } = centre;
     grand = (async () => {
       const w = largeur(km), [photo, V] = await Promise.all([texture(S.carre(S.EPOQUES[0][1], la, lo, w, 2048)), altitudes([S.TERRAIN], la, lo, w, 256)]);
-      if (moi !== demande) return; if (!A) base = milieu(V); const n = monter(photo, V, 256, 0, 0, w, null); jeter(A); A = n; tracer(); reperer(); if (epoque) changerEpoque(epoque, true); reveiller();
+      if (moi !== demande) return; if (!A) base = milieu(V); const n = await monter(photo, V, 256, 0, 0, w, null); if (moi !== demande) return jeter(n); pres.add(n.o); jeter(A); A = n; tracer(); reperer(); if (epoque) changerEpoque(epoque, true); reveiller();
     })().catch(() => { if (moi === demande) surEtat('sol'); });
   }
   let anneau = null, nomCommune = '';
@@ -212,6 +208,8 @@ export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }
   const PRES = .09; let ronde = 0, manuel = false; // la vue tourne doucement toute seule jusqu'au premier geste
   const V = { d: 17500 * 3, i: 0, a: 0, x: 0, z: 0, y: 0 }, cible = { x: 0, z: 0 };
   const REGLAGE = { explorer: [1.25, 60, .05], commune: [3, 46, 0], ciel: [1.7, 84, .4], temps: [1.6, 45, .02] };
+  const vie = completer({ Q, R, S, pres, toile, V, cible, calme, rad, place, versPoint, hauteur, hauteurDans, dansPolygone, altitudes, rond, surSol: p => surSol?.(p), reveiller: () => reveiller(), bientot: () => bientot(), viser: l => api.viser(l), tourne: a => { ronde += a; },
+    get A() { return A; }, get N() { return N; }, get centre() { return centre; }, get base() { return base; }, get demande() { return demande; }, get vol() { return vol; }, get L() { return L; }, get H() { return H; }, get liste() { return liste; }, get epoque() { return epoque || partage !== null; }, get finesse() { return finesse; }, get qualite() { return qualite; }, cam });
   function but() {
     if (!centre) return { d: LOIN(), i: 0, a: 0, x: 0, z: 0, y: 0 };
     let [d, i, y] = REGLAGE[ambiance]; if (serre && ambiance === 'explorer') d *= .5; if (ambiance === 'commune' && envergure) d = Math.max(2, Math.min(90, envergure * 3.4));
@@ -220,6 +218,7 @@ export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }
   }
   const debutVol = (duree, fin) => new Promise(ok => { vol = { t: 0, attendu: 0, duree: calme ? .001 : duree, dep: { ...V }, q0: terre.quaternion.clone(), fin: () => { fin?.(); ok(); } }; reveiller(); });
   function avancer(dt) {
+    if (vie.avancer(dt)) return;
     if (!calme && !manuel) ronde += dt * .06;
     const G = but();
     if (!vol) {
@@ -241,25 +240,25 @@ export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }
     nuit = mel(nuit, centre && ambiance === 'ciel' && !vol ? 1 : 0, calme ? 1 : 1 - Math.exp(-dt * 1.4));
     const si = Math.sin(V.i), co = Math.cos(V.i), sa = Math.sin(V.a), ca = Math.cos(V.a);
     cam.position.set(V.x + V.d * si * sa, V.y + V.d * co, V.z + V.d * si * ca); cam.up.set(-co * sa, si, -co * ca);
-    if (centre && V.d < 40) { const sol = hauteur(cam.position.x, cam.position.z) + .012 + nuit * .25; if (cam.position.y < sol) cam.position.y = sol; } // ne jamais passer sous le sol
-    cam.lookAt(V.x, V.y, V.z); cam.setViewOffset(L, H, -mG / 2, mB / 2 - nuit * (H - mB) * .26, L, H); // la nuit, on regarde plus haut
+    if (centre && V.d < 40 && !vie.pied) { const sol = hauteur(cam.position.x, cam.position.z) + .012 + nuit * .25; if (cam.position.y < sol) cam.position.y = sol; } // ne jamais passer sous le sol
+    if (!vie.regarder(cam)) cam.lookAt(V.x, V.y, V.z); cam.setViewOffset(L, H, -mG / 2, mB / 2 - nuit * (H - mB) * .26, L, H);  // la nuit, on regarde plus haut
     const alt = Math.max(.02, cam.position.y - V.y), sol = 1 - pas(25, 400, V.d);
-    const fond = ESPACE.clone().lerp(JOUR.clone().lerp(NUIT, nuit), sol); R.setClearColor(fond); R.clear();
+    const fond = ESPACE.clone().lerp(vie.fond(JOUR.clone().lerp(NUIT, nuit)), sol); R.setClearColor(fond); R.clear();
     astres.position.copy(cam.position); astres.scale.setScalar(V.d * 4 + 9000); astres.material.opacity = Math.max(1 - sol, nuit);
     UT.alt.value = 1 - sol; air.material.uniforms.o.value = 1 - pas(.2, 1, sol);
     cam.near = Math.max(alt * .2, .05); cam.far = V.d * 7 + 20000; cam.updateProjectionMatrix(); terre.visible = V.d > 30; R.render(loin, cam);
     if (!centre || V.d > 4000) { placer(false); voile.style.opacity = 0; return; }
-    const h = t * .05 + 1; soleil.position.set(Math.cos(h), .72 + .2 * Math.sin(h * .6), Math.sin(h)).normalize(); soleil.color.set('#fff1d8').lerp(new Q.Color('#7f9dff'), nuit); soleil.intensity = mel(1.25, .26, nuit); voute.intensity = mel(.5, .07, nuit);
-    plat.copy(soleil.color).multiplyScalar(soleil.intensity * soleil.position.y).add(voute.color.clone().multiplyScalar(voute.intensity)); // les photos à plat reçoivent la même lumière que le relief
+    const h = t * .05 + 1; soleil.position.set(Math.cos(h), .72 + .2 * Math.sin(h * .6), Math.sin(h)).normalize(); soleil.color.set('#fff1d8').lerp(new Q.Color('#7f9dff'), nuit); soleil.intensity = mel(1.25, .26, nuit); voute.intensity = mel(.5, .07, nuit); vie.eclairer(soleil, voute, dt);
+    plat.copy(soleil.color).multiplyScalar(soleil.intensity * vie.pente(soleil)).add(voute.color.clone().multiplyScalar(voute.intensity)); // les photos à plat reçoivent la même lumière que le relief
     for (const n of nappes) { const w = n.userData.w; n.userData.v = calme ? 1 : Math.min(1, n.userData.v + dt * 1.6); n.position.y = A ? A.plancher : 0; n.material.opacity = pas(w * 7, w * 2.2, V.d) * n.userData.v; n.material.color.copy(plat); }
     const T = tous(); for (const D of T) { D.u.autre.value.set(D.m.map === D.photo ? 0 : 1, D.u.mB.value === D.photo ? 0 : 1); D.u.pousse.value = calme ? 1 : Math.min(1, D.u.pousse.value + dt * .9); D.o.visible = D === A || V.d < D.t * 14; }
     const vus = T.filter(D => D.o.visible); vus.forEach((D, i) => troue(D, vus[i + 1])); // chaque carré laisse la place au suivant, plus fin
     if (limite) { limite.material.opacity = mel(limite.material.opacity, ambiance === 'commune' && !vol ? .7 + .3 * Math.sin(t * 3) : 0, calme ? 1 : 1 - Math.exp(-dt * 5)); limite.visible = limite.material.opacity > .01; }
     if (U.rv.value > 0) { U.rv.value *= 1 + dt * 2.6; U.rv.value += dt * .25; if (U.rv.value > (A ? A.t : 30)) { for (const D of T) D.m.map = D.u.mB.value; U.rv.value = 0; } }
     if (pointsLieux) { pointsLieux.visible = ambiance === 'explorer' && !vol && V.d < 400; }
-    brume.color.copy(fond); brume.near = V.d * 1.6 + 4; brume.far = V.d < 12 ? V.d * 5 + 45 : 1e6;
+    brume.color.copy(fond); brume.near = V.d * 1.6 + 4; brume.far = V.d < 12 ? V.d * 5 + 45 : 1e6; vie.dessiner(dt, t, cam, brume);
     let blanc = 0; for (const s of nuages) { const u = s.userData, e = alt - u.h, w = vol && vol.type !== 'local' ? pas(0, u.h * .35, e) * (1 - pas(u.h * 2, u.h * 9, alt)) : 0; s.visible = w > .01; if (s.visible) { const r = u.r * u.h; s.position.set(Math.cos(u.a) * r, u.h, Math.sin(u.a) * r); s.scale.set(u.h * u.t * 1.7, u.h * u.t, 1); s.material.opacity = w * (u.r < .3 ? .3 : .6); } if (vol && Math.abs(e) < u.h * .18 && u.r < .3) blanc = Math.max(blanc, .16 * (1 - Math.abs(e) / (u.h * .18))); } voile.style.opacity = blanc;
-    R.clearDepth(); cam.near = Math.max(V.d * .02, .001); cam.far = V.d * 6 + 900; cam.updateProjectionMatrix(); R.render(pres, cam); placer(true);
+    R.clearDepth(); cam.near = vie.pied ? .0003 : Math.max(V.d * .02, .001); cam.far = V.d * 6 + 900; cam.updateProjectionMatrix(); R.render(pres, cam); placer(true);
   }
 
   function cadrerTrace(T) { // toute la balade à l'écran
@@ -293,28 +292,30 @@ export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }
   toile.addEventListener('pointermove', e => {
     const p = doigts.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; doigts.set(e.pointerId, [e.clientX, e.clientY]); bouge += Math.abs(dx) + Math.abs(dy); reveiller();
     if (centre && bouge > 8 && !manuel) manuel = true;
+    if (vie.pied) { if (doigts.size === 1) vie.tourner(dx, dy); return; }
     if (doigts.size === 1) { if (!centre || ambiance === 'commune' || tourneSouris) tournerVue(-dx * .006, -dy * .16); else if (!vol) glisser(dx, dy); }
     else {
       const [a, b] = [...doigts.values()], n = Math.hypot(a[0] - b[0], a[1] - b[1]), g = Math.atan2(b[1] - a[1], b[0] - a[0]), h = (a[1] + b[1]) / 2;
       if (ecart) { rapprocher(ecart / n); let da = g - angle; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI; tournerVue(da, -(h - haut) * .16); } ecart = n; angle = g; haut = h;
     }
   });
-  toile.addEventListener('pointerup', e => { if (doigts.size === 1 && bouge < 8) { const r = toile.getBoundingClientRect(), id = touche(e.clientX - r.left, e.clientY - r.top); if (id) surLieu(id); } doigts.delete(e.pointerId); ecart = 0; });
+  toile.addEventListener('pointerup', e => { if (doigts.size === 1 && bouge < 8) { const r = toile.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, id = touche(x, y); if (id && !vie.capture) surLieu(id); else if (centre && !vol) vie.toucher(x, y); } doigts.delete(e.pointerId); ecart = 0; });
   toile.addEventListener('pointercancel', e => { doigts.delete(e.pointerId); ecart = 0; });
   toile.addEventListener('wheel', e => { e.preventDefault(); rapprocher(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * .004)); }, { passive: false });
-  function rapprocher(k) { if (!centre) return; const d = V.d * k; if ((k > 1 && d > 300) || (k < 1 && d < PRES)) return; zoom = Math.max(.03, Math.min(250, zoom * k)); bientot(); reveiller(); }
+  function rapprocher(k) { if (!centre || vie.pied) return; const d = V.d * k; if ((k > 1 && d > 300) || (k < 1 && d < PRES)) return; zoom = Math.max(.03, Math.min(250, zoom * k)); bientot(); reveiller(); }
 
   // ── boucle : en pause écran caché, plan affiché, ou sans geste depuis 40 secondes ──
   let marche = false, avant = 0, actif = 0, pause = false, lents = 0, mesures = 0;
   function reveiller() { actif = performance.now(); if (!marche && !pause) { marche = true; avant = 0; requestAnimationFrame(boucle); } }
   function boucle(z) {
-    if (pause || document.hidden || (!vol && z - actif > (calme ? 1500 : 40000))) { marche = false; return; }
+    if (pause || document.hidden || (!vol && !vie.actif && z - actif > (calme ? 1500 : 40000))) { marche = false; return; }
     const ecoule = avant ? z - avant : 16; avant = z; const dt = Math.min(.06, ecoule / 1000); t += dt; if (vol && (A || V.d > 90)) vol.t += Math.min(.3, ecoule / 1000) - dt; // un appareil lent saute des images, son vol ne dure pas plus longtemps
     image(dt);
     if (ecoule < 400) { mesures++; if (ecoule > 42) lents++; if (mesures >= 90) { if (lents > 55) { if (finesse > .8) { finesse = finesse > 1 ? 1 : .75; R.setPixelRatio(finesse); taille(); } else surLenteur(); } mesures = lents = 0; } }
     requestAnimationFrame(boucle);
   }
   addEventListener('pointerdown', () => reveiller());
+  toile.addEventListener('pointerdown', () => vie.finSurvol());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) reveiller(); });
   function taille() { L = toile.clientWidth || 1; H = toile.clientHeight || 1; R.setSize(L, H, false); cam.aspect = L / H; cam.fov = H > L ? 46 : 40; if (partage !== null) rideau(partage); reveiller(); }
   new ResizeObserver(taille).observe(toile);
@@ -323,7 +324,7 @@ export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }
   const prete = Promise.all([texture('images/terre.jpg'), texture('images/nuit.jpg')]).then(([a, b]) => { UT.j.value = a; UT.n.value = b; taille(); });
   let enVoyage = 0;
   const api = {
-    prete, get nomCommune() { return nomCommune; }, etat: () => ({ vol: !!vol, d: V.d, sol: [A, N[0], N[1]].map(Boolean), fins: FINS.map((_, i) => !!N[i]), x: cible.x, z: cible.z, epoque, centre }),
+    prete, vie, get nomCommune() { return nomCommune; }, etat: () => ({ vol: !!vol, d: V.d, sol: [A, N[0], N[1]].map(Boolean), fins: FINS.map((_, i) => !!N[i]), x: cible.x, z: cible.z, epoque, centre }),
     async aller(e, km, rapide) { // voyage vers un nouvel endroit ; rend faux si un autre voyage l'a remplacé
       const moi = ++enVoyage; await prete; if (moi !== enVoyage) return false;
       liste = []; nommes = []; boites.forEach(b => b.remove()); boites.clear(); serre = false;
@@ -339,6 +340,7 @@ export function creer(toile, etiquettes, voile, { surLieu, surEtat, surLenteur }
       if (!centre) return; const [x, z] = l ? place(l.la, l.lo) : [0, 0]; serre = !!l; if (Math.hypot(x - cible.x, z - cible.z) < .02) { zoom = 1; reveiller(); return; }
       cible.x = x; cible.z = z; zoom = 1; tire.b = 0; if (vol && vol.type !== 'local') return; affiner(); debutVol(Math.min(5, 2.2 + Math.hypot(x - V.x, z - V.z) * .2)); vol.type = 'local';
     },
+    qualite(q) { if (q === qualite) return; const avant = qualite; qualite = q; finesse = q === 'eco' ? 1 : Math.min(devicePixelRatio, q === 'max' ? 3 : 2); R.setPixelRatio(finesse); taille(); lents = mesures = 0; if (q === 'eco') for (const i of [2, 3]) { jeter(N[i]); N[i] = charges[i] = null; } else if (q === 'max' || avant === 'max') charges[1] = null; vie.sale(); bientot(); reveiller(); },
     rayon(km) { if (centre && A && largeur(km) > A.km + .1) chargerGrand(km); },
     ambiance(o) { if (o === ambiance) return; ambiance = o; zoom = 1; tire.b = 0; if (o !== 'temps' && epoque) changerEpoque(0); bientot(); reveiller(); },
     lieux(l, noms) { liste = l; for (const [id, b] of boites) if (!noms.includes(id)) { b.remove(); boites.delete(id); } nommes = noms; reperer(); },
