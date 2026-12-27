@@ -35,7 +35,7 @@ avis() { "$A" shell dumpsys notification --noredact | tr -d '\r' | grep -E "andr
 "$A" shell pm grant $P android.permission.ACCESS_FINE_LOCATION; "$A" shell pm grant $P android.permission.ACCESS_COARSE_LOCATION; "$A" shell pm grant $P android.permission.POST_NOTIFICATIONS
 for _ in $(seq 60); do ecran | grep -q 'text="Agrandir le panneau"' && break; sleep 1; done; toucher Plan; sleep 3; toucher "Agrandir le panneau"; sleep 3; photo 1c-panneau # le bouton est plus bas dans le panneau
 toucher "M.avertir en marchant"; attendre "Ne plus m.avertir"; photo 1c-balade; "$A" logcat -d | grep -E "balade : [0-9]+ lieux" || rate "la balade n'a pas commencé"
-for i in $(seq 20); do "$A" emu geo fix "2.353$((i % 10))" 43.2121 > /dev/null; sleep 3; "$A" logcat -d | grep -q "avis donné" && break; done; "$A" logcat -d | grep -q "avis donné" || rate "aucun avis pendant la balade"
+for i in $(seq 20); do "$A" emu geo fix "2.35$((i % 10))0" 43.2121 | grep -v OK || true; sleep 3; "$A" logcat -d | grep -q "avis donné" && break; done; "$A" logcat -d | grep -q "avis donné" || { "$A" shell dumpsys location | grep -iE "enabled|last location|fr.alentours|fused|gps" | head -40 || true; rate "aucun avis pendant la balade"; }
 "$A" shell cmd statusbar expand-notifications; sleep 3; photo 1d-avis; avis | head -8; "$A" shell cmd statusbar collapse; sleep 1; toucher "Ne plus m.avertir"; attendre "M.avertir en marchant"; echo "✔ averti pendant une balade, puis arrêt"
 "$A" logcat -d | grep -E "FATAL EXCEPTION|ANR in $P" && rate "l'application a planté"
 publier 2; "$A" shell input keyevent 3; sleep 2; ouvrir; attendre "Nouvelle version"; photo 2-accord; toucher Continuer; sleep 2; "$A" shell appops set $P REQUEST_INSTALL_PACKAGES allow

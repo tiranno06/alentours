@@ -14,6 +14,7 @@ import android.graphics.drawable.Icon;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.location.LocationRequest;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -81,7 +82,7 @@ public final class Balade extends Service implements LocationListener {
       return START_NOT_STICKY;
     }
     String source = l.hasProvider(LocationManager.FUSED_PROVIDER) ? LocationManager.FUSED_PROVIDER : LocationManager.GPS_PROVIDER;
-    l.requestLocationUpdates(source, 20000, 25, this, Looper.getMainLooper());
+    l.requestLocationUpdates(source, new LocationRequest.Builder(20000).setMinUpdateDistanceMeters(25).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build(), getMainExecutor(), this); // précise : la position économe peut se tromper de plusieurs centaines de mètres
     active = true;
     dire("oui");
     Log.i("Alentours", "balade : " + lieux.length() + " lieux");
