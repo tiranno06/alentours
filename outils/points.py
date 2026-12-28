@@ -17,6 +17,8 @@ TYPES = {
     ('waterway', 'waterfall'): 'cascade', ('man_made', 'windmill'): 'moulin', ('man_made', 'watermill'): 'moulin', ('historic', 'lavoir'): 'lavoir', ('amenity', 'lavoir'): 'lavoir', ('historic', 'wash_house'): 'lavoir',
     ('amenity', 'pharmacy'): 'pharmacie', ('amenity', 'hospital'): 'hopital', ('amenity', 'post_office'): 'poste', ('amenity', 'bank'): 'banque', ('amenity', 'atm'): 'billets',
     ('amenity', 'marketplace'): 'marche', ('amenity', 'library'): 'bibliotheque', ('amenity', 'cinema'): 'cinema', ('shop', 'bakery'): 'boulangerie', ('shop', 'supermarket'): 'supermarche',
+    ('tourism', 'museum'): 'musee', ('tourism', 'zoo'): 'zoo', ('tourism', 'aquarium'): 'zoo', ('tourism', 'theme_park'): 'parc', ('leisure', 'water_park'): 'parc', ('leisure', 'playground'): 'jeux',
+    ('leisure', 'swimming_area'): 'baignade', ('leisure', 'beach_resort'): 'baignade', ('natural', 'beach'): 'baignade',
     ('shop', 'convenience'): 'superette', ('shop', 'farm'): 'ferme', ('amenity', 'charging_station'): 'borne', ('amenity', 'parking'): 'parking',
 }
 def lire(url): return urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'liste-points/1.0'}), timeout=180)
@@ -32,6 +34,14 @@ def telecharger(url, nom):
         attendu = int(r.headers.get('Content-Length') or 0)
     if attendu and os.path.getsize(nom) != attendu: raise OSError('téléchargement incomplet')
 
+PRECIS = {'musee', 'zoo', 'parc', 'baignade', 'horaires'}  # pour ceux-là, on garde aussi les horaires, la gratuité et l'accès
+def details(t):  # h : horaires (écriture d'OpenStreetMap), g : gratuit 1 ou payant 0, r : accessible en fauteuil (donc en poussette), c : chiens acceptés
+    d = {}
+    if t.get('opening_hours'): d['h'] = t.get('opening_hours')[:160]
+    if t.get('fee') in ('yes', 'no'): d['g'] = int(t.get('fee') == 'no')
+    if t.get('wheelchair') in ('yes', 'no'): d['r'] = int(t.get('wheelchair') == 'yes')
+    if t.get('dog') in ('yes', 'leashed', 'no'): d['c'] = int(t.get('dog') != 'no')
+    return d
 def sorte(t):
     if t.get('access') in ('private', 'no'): return None
     if t.get('natural') == 'tree': return 'arbre' if t.get('denotation') == 'natural_monument' else None
@@ -39,7 +49,10 @@ def sorte(t):
         s = TYPES.get((k, t.get(k)))
         if s == 'parking' and (not t.get('name') or t.get('access') in ('customers', 'permit')): continue
         if s == 'moulin' and re.match(r'(borne|puisage)\b', t.get('name') or '', re.I): continue  # bornes d'irrigation mal rangées
+        if s == 'baignade' and k == 'natural' and not t.get('name'): continue
         if s: return s
+    if t.get('historic') == 'memorial' and (t.get('memorial') == 'war_memorial' or re.match(r'monument aux morts', t.get('name') or '', re.I)): return 'morts'
+    if t.get('historic') and t.get('opening_hours'): return 'horaires'  # châteaux, abbayes, sites : seuls leurs horaires servent
 
 def region(url):
     fichier = tempfile.NamedTemporaryFile(suffix='.osm.pbf', delete=False)
@@ -53,7 +66,7 @@ def region(url):
                 P = [(n.lat, n.lon) for n in o.nodes if n.location.valid()]
                 if not P: continue
                 la, lo, i = sum(p[0] for p in P) / len(P), sum(p[1] for p in P) / len(P), 'w%d' % o.id
-            R.append((i, s, round(la, 5), round(lo, 5), (t.get('name') or t.get('brand') or '')[:80]))
+            R.append((i, s, round(la, 5), round(lo, 5), (t.get('name') or t.get('brand') or '')[:80], details(t) if s in PRECIS else {}))
         print(url.rsplit('/', 1)[1], len(R), flush=True); return R
     finally: os.unlink(fichier.name)
 
@@ -73,12 +86,12 @@ if __name__ == '__main__':
     C, vus, N = defaultdict(lambda: defaultdict(list)), set(), defaultdict(int)
     with ProcessPoolExecutor(int(os.environ.get('NB', 4))) as ex:
         for R in ex.map(region, U):
-            for i, s, la, lo, nom in R:
+            for i, s, la, lo, nom, d in R:
                 if i in vus: continue
-                vus.add(i); N[s] += 1; C[f'{math.floor(la)}_{math.floor(lo)}'][s].append([la, lo, nom] if nom else [la, lo])
+                vus.add(i); N[s] += 1; C[f'{math.floor(la)}_{math.floor(lo)}'][s].append([la, lo, nom, d] if d else [la, lo, nom] if nom else [la, lo])
     print(dict(N)); assert N['pharmacie'] > 15000 and N['eau'] > 15000, 'liste incomplète : rien n’est remplacé'
     ICI.mkdir(parents=True, exist_ok=True)
     for f in ICI.glob('*.json'): f.unlink()
-    for k, T in C.items(): (ICI / f'{k}.json').write_text(json.dumps({s: sorted(L) for s, L in sorted(T.items())}, ensure_ascii=False, separators=(',', ':')))
+    for k, T in C.items(): (ICI / f'{k}.json').write_text(json.dumps({s: sorted(L, key=lambda x: x[:2]) for s, L in sorted(T.items())}, ensure_ascii=False, separators=(',', ':')))
     (ICI / 'index.json').write_text(json.dumps({'cases': sorted(C)}, separators=(',', ':')))
     print(len(C), 'carrés')

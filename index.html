@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; img-src 'self' data: blob: https://data.geopf.fr https://commons.wikimedia.org https://upload.wikimedia.org https://inaturalist-open-data.s3.amazonaws.com https://static.inaturalist.org https://panoramax.openstreetmap.fr https://panoramax.ign.fr https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net; connect-src 'self' https://data.geopf.fr https://geo.api.gouv.fr https://api.met.no https://tabular-api.data.gouv.fr https://fr.wikipedia.org https://hubeau.eaufrance.fr https://data.economie.gouv.fr https://api.wheretheiss.at https://services.swpc.noaa.gov https://www.seismicportal.eu https://api.inaturalist.org https://archive-api.open-meteo.com https://api.open-meteo.com https://air-quality-api.open-meteo.com https://marine-api.open-meteo.com https://data.education.gouv.fr https://api.vigieau.gouv.fr https://apicarto.ign.fr https://recherche-entreprises.api.gouv.fr https://api.panoramax.xyz">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; img-src 'self' data: blob: https://data.geopf.fr https://commons.wikimedia.org https://upload.wikimedia.org https://inaturalist-open-data.s3.amazonaws.com https://static.inaturalist.org https://panoramax.openstreetmap.fr https://panoramax.ign.fr https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net; connect-src 'self' https://data.geopf.fr https://geo.api.gouv.fr https://api.met.no https://tabular-api.data.gouv.fr https://fr.wikipedia.org https://hubeau.eaufrance.fr https://data.economie.gouv.fr https://api.wheretheiss.at https://services.swpc.noaa.gov https://www.seismicportal.eu https://api.inaturalist.org https://archive-api.open-meteo.com https://api.open-meteo.com https://air-quality-api.open-meteo.com https://marine-api.open-meteo.com https://data.education.gouv.fr https://api.vigieau.gouv.fr https://apicarto.ign.fr https://recherche-entreprises.api.gouv.fr https://api.panoramax.xyz https://public.opendatasoft.com https://ressources.data.sncf.com https://georisques.gouv.fr">
 <title>Alentours : que se cache-t-il près d’ici ?</title>
 <meta name="description" content="Vole de l’espace jusqu’au relief de n’importe quel endroit de France : châteaux, ruines, grottes et points de vue.">
 <meta name="theme-color" content="#030509">
@@ -33,6 +33,7 @@
   <div role="group" aria-label="Type de vue"><button type="button" data-vue="relief">Relief</button><button type="button" data-vue="plan">Plan</button><button type="button" data-vue="photo">Vue du ciel</button></div>
   <div class="gestes"><button type="button" data-zoom="+" aria-label="Rapprocher">+</button><button type="button" data-zoom="-" aria-label="Éloigner">−</button><button type="button" data-centrer>Centrer</button><button type="button" id="outils">Outils</button></div>
 </div>
+<section id="guide" aria-live="polite" aria-label="Pendant la marche" hidden></section>
 <section id="outil" aria-label="Outils de la vue en relief" hidden></section>
 <div id="manette" hidden><button type="button" data-k="g" aria-label="Tourner à gauche">◀</button><button type="button" data-k="h" aria-label="Avancer">▲</button><button type="button" data-k="b" aria-label="Reculer">▼</button><button type="button" data-k="d" aria-label="Tourner à droite">▶</button></div>
 <div id="rideau" hidden><input type="range" min="0" max="100" value="50" aria-label="Déplacer le rideau entre avant et aujourd’hui"><i></i><span class="g"></span><span class="d">Aujourd’hui</span></div>
@@ -50,13 +51,15 @@
         <button type="button" id="surprise">Au hasard<small>un beau lieu en France</small></button>
         <button type="button" id="ouvrir-carnet" hidden>Mon carnet<small></small></button>
       </div>
+      <div id="mes-endroits" hidden></div>
       <p id="application" hidden><a class="bouton" href="application/alentours.apk" download>Installer l’application Android</a></p>
     </section>
     <section id="vue-explorer" aria-label="Explorer" hidden>
       <div id="aide" class="bientot" hidden></div>
       <h1 data-titre>Que se cache-t-il près d’ici ?</h1>
       <div id="sortie" hidden></div>
-      <div id="actions" class="puces" hidden><button type="button" data-action="boucle">Balade surprise</button><button type="button" data-action="route">Voir sur ma route</button><button type="button" data-action="surprise">Emmène-moi ailleurs</button><button type="button" data-action="gpx">Ouvrir un tracé GPX</button></div><input type="file" id="fichier-gpx" hidden>
+      <div id="actions" class="puces" hidden><button type="button" data-action="weekend">Deux jours tout prêts</button><button type="button" data-action="sorties">Que faire ce week-end ?</button><button type="button" data-action="boucle">Balade surprise</button><button type="button" data-action="randos">Randonnées balisées</button><button type="button" id="plus-idees" aria-expanded="false">Plus d’idées</button><button type="button" data-action="portee">Jusqu’où en 30 minutes ?</button><button type="button" data-action="route">Voir sur ma route</button><button type="button" data-action="surprise">Emmène-moi ailleurs</button><button type="button" data-action="marche">Enregistrer ma marche</button><button type="button" data-action="gpx">Ouvrir un tracé GPX</button></div><input type="file" id="fichier-gpx" hidden>
+      <p class="endroit-boutons puces"><button type="button" id="garder-endroit" aria-pressed="false">Garder cet endroit</button> <button type="button" id="garder-zone">Emporter sans réseau</button></p>
       <div id="balade" hidden></div>
       <p id="alerte" role="status"></p>
       <div id="resultats">
@@ -67,7 +70,7 @@
         <p id="etat" role="status"></p>
         <div id="bilan" hidden></div>
         <div id="familles" aria-label="Familles affichées"></div>
-        <div id="filtres" hidden><select id="ordre" aria-label="Ordre de la liste"><option value="">Le plus beau d’abord</option><option value="pres">Le plus près d’abord</option></select><input type="search" id="filtre-nom" placeholder="Filtrer par nom" aria-label="Filtrer par nom"><select id="filtre-tri" aria-label="Filtrer les lieux"><option value="tout">Tous</option><option value="photo">Avec photo</option><option value="texte">Avec un texte</option><option value="nouveau">Pas dans mon carnet</option></select></div>
+        <div id="filtres" hidden><select id="ordre" aria-label="Ordre de la liste"><option value="">Le plus beau d’abord</option><option value="pres">Le plus près d’abord</option></select><input type="search" id="filtre-nom" placeholder="Filtrer par nom" aria-label="Filtrer par nom"><select id="filtre-tri" aria-label="Filtrer les lieux"><option value="tout">Tous</option><option value="photo">Avec photo</option><option value="texte">Avec un texte</option><option value="nouveau">Pas dans mon carnet</option><optgroup label="Envie de…"><option value="pluie">Quand il pleut</option><option value="enfants">Avec des enfants</option><option value="gratuit">Gratuit</option><option value="poussette">En poussette ou en fauteuil</option><option value="chien">Avec un chien</option></optgroup></select></div>
         <ul id="liste"></ul>
         <button type="button" id="plus" hidden></button>
         <div id="sauvegarde" hidden>
@@ -110,6 +113,7 @@
       <div id="epoques" role="group" aria-label="Époque"></div>
       <p id="epoque-etat" role="status"></p>
       <div class="choix"><button type="button" id="avant-apres" aria-pressed="false">Avant / après</button><button type="button" id="film" aria-pressed="false">Voir le film</button></div>
+      <h2>Refaire une photo ancienne</h2><div class="bloc"><p>Choisis une vieille photo ou une carte postale : elle s’affiche en transparence sur l’appareil photo. Place-toi au même endroit, et garde l’avant / après.</p><p><label class="bouton">Choisir la photo ancienne<input type="file" id="photo-ancienne" class="cache" accept="image/*"></label></p></div>
       <h2>Qu’est-ce qui a changé ?</h2><div class="bloc" id="t-change"></div>
       <h2>Il s’est passé quelque chose ici</h2><div class="bloc" id="t-faits"></div>
       <h2>L’âge des bâtiments</h2><div class="bloc" id="t-ages"></div>
@@ -119,7 +123,7 @@
       <div class="bloc" id="t-meteo" role="status"></div>
     </section>
     <p class="bas"><button type="button" id="ouvrir-reglages">Réglages</button></p>
-    <footer>Sources : IGN, NASA (la Terre), ministère de la Culture (base Mérimée), Wikidata, Wikipédia, Wikimedia Commons, institut météorologique norvégien (MET Norway), Hub’Eau, data.gouv.fr, ministère de l’Économie, iNaturalist, NOAA (aurores), CSEM (séismes), Where the ISS at, Open-Meteo, Insee, ministère de l’Intérieur, Éducation nationale, VigiEau, Habitants.fr, contributeurs OpenStreetMap. Lune : Gregory H. Revera, CC BY-SA 3.0. Étoiles : d3-celestial. Seul l’endroit cherché leur est envoyé.</footer>
+    <footer>Sources : IGN, NASA (la Terre), ministère de la Culture (base Mérimée), Wikidata, Wikipédia, Wikimedia Commons, institut météorologique norvégien (MET Norway), Hub’Eau, data.gouv.fr, ministère de l’Économie, iNaturalist, NOAA (aurores), CSEM (séismes), Where the ISS at, Open-Meteo, Insee, ministère de l’Intérieur, Éducation nationale, VigiEau, Habitants.fr, OpenAgenda (événements), SNCF (gares), Géorisques, contributeurs OpenStreetMap. Lune : Gregory H. Revera, CC BY-SA 3.0. Étoiles : d3-celestial. Seul l’endroit cherché leur est envoyé.</footer>
   </div>
 </main>
 <nav aria-label="Onglets"><u></u><a href="#explorer">Explorer</a><a href="#commune">Ma commune</a><a href="#ciel">Ciel et nature</a><a href="#temps">Remonter le temps</a></nav>
@@ -140,6 +144,10 @@
   </section>
 </dialog>
 <dialog id="reglages" aria-labelledby="reglages-titre"></dialog>
+<dialog id="recue" aria-label="Liste reçue"></dialog>
+<dialog id="film-annee" aria-label="Le film de mon année"></dialog>
+<section id="album" aria-label="Mon album" tabindex="-1" hidden></section>
+<dialog id="refaire" aria-label="Refaire une photo ancienne"></dialog>
 <dialog id="viseur" aria-label="Le ciel au-dessus de toi"><canvas></canvas><p></p><button type="button">Fermer</button></dialog>
 <script type="module" src="js/app.js"></script>
 </body>

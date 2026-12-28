@@ -65,6 +65,7 @@ export function completer(M) {
     point(x, z) { const [la, lo] = M.versPoint(x, z), y = M.hauteur(x, z); return { la, lo, x, y, z, altitude: y * 1000 + M.base, batiment: vie.bati.find(b => M.dansPolygone(x, z, b)) || null }; },
     base: () => M.base, bas() { const D = M.N[0] || M.A; let b = Infinity; for (let i = -20; i <= 20; i++) for (let j = -20; j <= 20; j++) { const h = M.hauteur(cible.x + i * .05, cible.z + j * .05); if (h < b) b = h; } return D ? b * 1000 + M.base : 0; }, // point le plus bas à 1 km à la ronde
     ici() { return vie.point(cible.x, cible.z); },
+    montrerIci(la, lo) { const [x, z] = M.place(la, lo); vie.dessinerPoints(Math.hypot(x, z) < 40 ? [[x, M.hauteur(x, z), z]] : []); }, // la position de la personne, pendant une marche
     dessinerPoints(P, ferme) { // mesures : points et traits par-dessus le relief
       jeter(trait); jeter(points); trait = points = null; if (!P.length) return M.reveiller(); const X = [], T = ferme ? [...P, P[0]] : P;
       for (let i = 1; i < T.length; i++) { const [a, , b] = T[i - 1], [c, , d] = T[i], n = Math.max(1, Math.min(300, Math.ceil(Math.hypot(c - a, d - b) / .004))); for (let k = 0; k <= n; k++) { const x = mel(a, c, k / n), z = mel(b, d, k / n), y = M.hauteur(x, z) + .0015; X.push(x, y, z); if (k && k < n) X.push(x, y, z); } }

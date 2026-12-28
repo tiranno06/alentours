@@ -5,7 +5,11 @@ import * as R from './reserve.js';
 import { lire, HEURE } from './reseau.js';
 import { V as Vue, mesurer, donnerFichier } from './vue.js';
 import * as balade from './balade.js';
+import { duree, enregistrer, marches, nomMarche } from './guide.js';
 import { points as lirePoints } from './points.js';
+import { album, annees, filmAnnee, envoyerListe } from './album.js';
+import * as favoris from './favoris.js';
+import { horairesFr } from './sorties.js';
 import { confier, reprendre, possible as copiePossible, enTexte, enImage } from './copie.js';
 import { imageSouvenir, partagerImage } from './souvenir.js';
 
@@ -41,6 +45,7 @@ function changerFond(k) {
   fond = L.tileLayer(S.FONDS[k], { maxZoom: 19, minZoom: 5, attribution: '© IGN' }).addTo(carte);
 }
 
+let moiIci = null; document.addEventListener('ma-position', e => { moiIci?.remove(); const p = e.detail; moiIci = p && carte ? L.circleMarker([p.la, p.lo], { radius: 9, color: '#fff', weight: 3, fillColor: '#2f7bff', fillOpacity: 1, interactive: false }).addTo(carte) : null; if (p && carte && Vue.mode !== 'relief' && !carte.getBounds().pad(-.15).contains([p.la, p.lo])) carte.panTo([p.la, p.lo]); });
 document.addEventListener('trace', async e => { await preparer(); ligne?.remove(); ligne = e.detail ? L.polyline(e.detail.map(p => [p[1], p[0]]), { color: '#111', weight: 6, interactive: false }).addTo(carte) : null; if (ligne && Vue.mode !== 'relief') carte.fitBounds(ligne.getBounds(), { padding: [30, 30], animate: false }); });
 document.addEventListener('vue', async e => { await preparer(); if (e.detail === 'relief') return peindre(); changerFond(e.detail); carte.invalidateSize(); recadrer(); peindre(); });
 function recadrer() { // la carte à plat montre le carnet, ou les environs de l'endroit
@@ -49,13 +54,23 @@ function recadrer() { // la carte à plat montre le carnet, ou les environs de l
 }
 export const dansLeCarnet = () => E.quoi === 'carnet', rayon = () => E.km;
 export const fermerCarnet = () => { E.quoi = 'tous'; };
+// Une liste reçue par un lien : on la montre, et la personne décide de la garder ou non.
+export function recevoirListe(r) {
+  const z = $('recue'); z.innerHTML = `<h2>${esc(r.nom)}</h2><p>On t’a envoyé ${enLieux(r.lieux.length)} :</p><ul class="lignes serres">${r.lieux.map(x => `<li><b>${esc(nomDe(x))}</b></li>`).join('')}</ul><p class="boutons"><button type="button" data-r="garder">Garder dans mon carnet</button> <button type="button" data-r="fermer">Non merci</button></p>`; z.showModal();
+  z.onclick = async e => {
+    const k = e.target.dataset.r; if (!k) return; if (k === 'garder') { e.target.disabled = true; let n = 0;
+      for (const x of r.lieux) { if (E.carnet[x.id]) continue; let entier = x; try { entier = (await monumentsDes(C.carres(x.la, x.lo, .2))).find(m => m.id === x.id) || x; } catch { /* le nom suffit */ } route.set(x.id, entier); await ecrire(x.id, { statut: 'avoir', liste: r.nom }); n++; }
+      E.quoi = 'carnet'; E.liste = r.nom; location.hash = 'explorer'; peindre(); document.dispatchEvent(new Event('carnet-ouvert')); $('alerte').textContent = n ? `${enLieux(n)} dans ton carnet, marqué${n > 1 ? 's' : ''} « À voir ».` : 'Ces lieux étaient déjà dans ton carnet.'; }
+    z.close();
+  };
+}
 export function quitter() { E.demande++; Object.assign(E, { endroit: null, quoi: 'tous', lieux: [], jours: null, attente: 0, pannes: [] }); if (carte) { carte.setView([46.6, 2.4], 6); $('chercher-ici').hidden = true; peindre(); } }
 
 export async function montrer(endroit) {
   await preparer(); carte.invalidateSize();
   if (!endroit) return peindre();
   if (E.endroit && E.endroit.la === endroit.la && E.endroit.lo === endroit.lo) return;
-  E.endroit = endroit; E.idee = 0; E.pratiques = null; balade.effacer(); E.quoi = E.quoi === 'carnet' ? 'tous' : E.quoi;
+  E.endroit = endroit; favoris.endroitChoisi(endroit); E.idee = 0; E.pratiques = null; balade.effacer(); E.quoi = E.quoi === 'carnet' ? 'tous' : E.quoi;
   chercher(); chercherMeteo();
 }
 
@@ -99,7 +114,10 @@ function cadrer() {
   carte.fitBounds([[s, o], [n, e]], { animate: false });
 }
 
-balade.brancher({ endroit: () => E.endroit, lieux: () => E.lieux, monumentsDes: async K => { const L2 = await monumentsDes(K); for (const x of L2) route.set(x.id, x); return L2; } });
+favoris.brancher({ choisir: e => document.dispatchEvent(new CustomEvent('chercher-ici', { detail: e })), lieux: () => E.lieux });
+balade.brancher({ endroit: () => E.endroit, lieux: () => E.lieux, meteo: () => E.jours, statut: x => statut(x), noter: async x => { route.set(x.id, x); await ecrire(x.id, { statut: 'avoir' }); },
+  alentour: async km => { const { la, lo } = E.endroit, [M, P] = await Promise.all([monumentsDes(C.carres(la, lo, km)), lirePoints(la, lo, km).catch(() => [])]), L2 = C.fusionner([...M, ...C.lieuxDePoints(P), ...E.lieux], la, lo, km); for (const x of L2) route.set(x.id, x); return L2; },
+  monumentsDes: async K => { const L2 = await monumentsDes(K); for (const x of L2) route.set(x.id, x); return L2; } });
 const route = new Map(); // lieux vus au bord d'un trajet : leur fiche doit pouvoir s'ouvrir même s'ils sont loin
 // Un beau lieu au hasard, n'importe où en France.
 export async function surprise() {
@@ -116,7 +134,7 @@ const couleur = x => FAMILLES[x.famille]?.[1] || '#e8eef5';
 const statut = x => E.carnet[x.id]?.statut || '';
 function visibles() {
   const base = E.quoi === 'carnet' ? Object.values(E.carnet).map(x => ({ ...x, distance: E.endroit ? C.distance(E.endroit.la, E.endroit.lo, x.la, x.lo) : null })).sort((a, b) => a.distance - b.distance) : E.ordre === 'pres' ? E.lieux : C.parInteret(E.lieux, E.km);
-  const n = C.sansAccent(E.nom), L2 = base.filter(x => !E.masquees.has(x.famille) && (!n || C.sansAccent(nomDe(x) + ' ' + x.type).includes(n)) && (E.tri === 'photo' ? x.photo || x.photos?.length : E.tri === 'texte' ? x.article || x.notice : E.tri === 'nouveau' ? !statut(x) : true) && (E.quoi !== 'carnet' || !E.liste || x.liste === E.liste));
+  const n = C.sansAccent(E.nom), L2 = base.filter(x => !E.masquees.has(x.famille) && (!n || C.sansAccent(nomDe(x) + ' ' + x.type).includes(n)) && (E.tri === 'photo' ? x.photo || x.photos?.length : E.tri === 'texte' ? x.article || x.notice : E.tri === 'nouveau' ? !statut(x) : C.ENVIES[E.tri] ? C.convient(x, E.tri) : true) && (E.quoi !== 'carnet' || !E.liste || x.liste === E.liste));
   if (!E.pratiques || E.quoi === 'carnet') return L2; return [...L2, ...E.pratiques.filter(x => !n || C.sansAccent(x.nom + ' ' + x.type).includes(n))].sort((a, b) => a.distance - b.distance);
 }
 
@@ -145,11 +163,12 @@ function peindre() {
   if (E.quoi === 'carnet') etat.push(nCarnet ? '' : 'Ton carnet est vide. Ouvre un lieu et choisis « À voir » ou « Visité ».');
   else {
     etat.push(E.attente ? 'Recherche en cours…' : E.endroit ? `${enLieux(E.lieux.length)} à ${E.km} km autour ${esc(C.de(E.endroit.nom))}.` : 'Choisis un endroit pour voir ce qu’il y a autour.');
+    if (['poussette', 'chien'].includes(E.tri)) etat.push('Seuls les lieux où c’est précisé sont montrés : les autres le sont peut-être aussi.');
     if (E.pannes.length) etat.push(`<span class="panne">Sans réponse pour l’instant : ${E.pannes.join(' et ')}.</span> <button type="button" class="lien" data-fait="relancer">Réessayer</button>`);
     if (E.anciennes.length) etat.push('Source injoignable : liste enregistrée le ' + E.anciennes.sort((a, b) => a - b)[0].toLocaleDateString('fr-FR') + '.');
   }
   $('etat').innerHTML = etat.filter(Boolean).join(' ');
-  $('familles').innerHTML = Object.entries(FAMILLES).filter(([k]) => N[k]).map(([k, [nom, c]]) => `<button type="button" data-famille="${k}" aria-pressed="${!E.masquees.has(k)}"><i style="background:${c}"></i>${nom} <span>${N[k]}</span></button>`).join('') + (E.quoi !== 'carnet' && E.endroit ? `<button type="button" data-pratique aria-pressed="${!!E.pratiques}">Eau, toilettes, pique-nique, parkings</button>` : '');
+  $('familles').innerHTML = Object.entries(FAMILLES).filter(([k]) => N[k]).map(([k, [nom, c]]) => `<button type="button" data-famille="${k}" aria-pressed="${!E.masquees.has(k)}"><i style="background:${c}"></i>${nom} <span>${N[k]}</span></button>`).join('') + (E.quoi !== 'carnet' && E.endroit ? `<button type="button" data-pratique aria-pressed="${!!E.pratiques}">Eau, toilettes, pique-nique, jeux, parkings</button>` : '');
   $('filtres').hidden = E.quoi !== 'carnet' && !E.lieux.length; $('actions').hidden = E.quoi === 'carnet' || !E.endroit; peindreBilan();
   $('liste').innerHTML = V.slice(0, E.limite).map(x => `<li><button type="button" data-lieu="${esc(x.id)}"><i style="background:${couleur(x)}"></i><span><b>${esc(nomDe(x))}</b><small>${esc(sousTitre(x))}${x.distance == null ? '' : ', à ' + C.enKm(x.distance)}</small></span>${statut(x) ? `<em class="${statut(x)}">${statut(x) === 'visite' ? 'Visité' : 'À voir'}</em>` : ''}</button></li>`).join('');
   $('plus').hidden = V.length <= E.limite; $('plus').textContent = `Afficher la suite (${V.length - E.limite})`;
@@ -196,7 +215,7 @@ async function ouvrir(id) {
   const prudence = ['ruine', 'fort', 'mine', 'grotte'].includes(x.famille) ? '<p class="prudence">Regarde depuis l’extérieur : ce type de lieu peut s’effondrer, et il est souvent privé.</p>' : '';
   $('fiche-corps').innerHTML = `${credit}<h2 id="fiche-titre">${esc(nomDe(x))}</h2>
     <p class="doux"><i style="background:${couleur(x)}"></i>${esc(x.type)}${E.endroit ? ', à ' + C.enKm(C.distance(E.endroit.la, E.endroit.lo, x.la, x.lo)) + ' ' + esc(C.de(E.endroit.nom)) : ''}</p>
-    ${prudence}<div id="histoire">${x.article || x.notice ? '<p class="doux">Recherche de son histoire…</p>' : `<p>Aucun texte n’accompagne ce lieu. Il vient de ${x.source === 'OpenStreetMap' ? 'la carte des contributeurs OpenStreetMap' : x.source === 'Moi' ? 'tes photos' : 'la carte de l’IGN'}.</p>`}</div>
+    ${prudence}<div id="infos">${infosDe(x.infos)}</div><div id="histoire">${x.article || x.notice ? '<p class="doux">Recherche de son histoire…</p>' : `<p>Aucun texte n’accompagne ce lieu. Il vient de ${x.source === 'OpenStreetMap' ? 'la carte des contributeurs OpenStreetMap' : x.source === 'Moi' ? 'tes photos' : 'la carte de l’IGN'}.</p>`}</div>
     <p><a class="bouton" href="https://www.google.com/maps/dir/?api=1&amp;destination=${x.la.toFixed(6)},${x.lo.toFixed(6)}" target="_blank" rel="noopener">Itinéraire</a>${E.endroit && C.distance(E.endroit.la, E.endroit.lo, x.la, x.lo) < 25000 && C.distance(E.endroit.la, E.endroit.lo, x.la, x.lo) > 60 ? ' <button type="button" data-fait="pied">Y aller à pied</button>' : ''}${loin ? ' <button type="button" data-fait="aller">Y voler</button>' : ''}</p>`;
   $('fiche-corps').querySelector('img')?.addEventListener('error', e => e.target.closest('figure').remove());
   peindreCarnet();
@@ -204,7 +223,16 @@ async function ouvrir(id) {
   $('fiche').scrollTop = 0;
   if (Vue.mode !== 'relief') carte.panTo([x.la, x.lo]); else if (!loin) Vue.scene.viser(x);
   mesurer();
-  if (x.article || x.notice) histoire(x);
+  if (x.article || x.notice) histoire(x); if (!x.infos) chercherInfos(x);
+}
+function infosDe(i) {
+  if (!i) return ''; const h = horairesFr(i.h), L = [i.g === 1 ? 'Gratuit' : i.g === 0 ? 'Entrée payante' : '', i.r === 1 ? 'accessible en fauteuil ou en poussette' : i.r === 0 ? 'difficile en fauteuil ou en poussette' : '', i.c === 1 ? 'chiens acceptés' : i.c === 0 ? 'chiens refusés' : ''].filter(Boolean);
+  return (h ? `<p><b>Horaires :</b> ${esc(h)}.</p>` : '') + (L.length ? `<p>${C.majuscule(L.join(', '))}.</p>` : '') + (h || L.length ? '<p class="source">Noté par des contributeurs d’OpenStreetMap : vérifie avant de partir.</p>' : '');
+}
+// Un château ou une abbaye n'a pas d'horaires dans sa fiche officielle : on les cherche sur la carte, tout près et avec un nom qui se ressemble.
+async function chercherInfos(x) {
+  const mots = t => C.sansAccent(t).split(/[^a-z]+/).filter(m => m.length > 4 && !/^(chateau|eglise|abbaye|musee|ancien|ancienne|saint|sainte|notre)$/.test(m)), M = mots(x.nom || ''); if (!M.length) return;
+  try { const P = (await lirePoints(x.la, x.lo, .25)).find(p => p.infos && mots(p.nom).some(m => M.includes(m))); if (P && E.ouvert === x.id) $('infos').innerHTML = infosDe(P.infos); } catch { /* un confort */ }
 }
 async function histoire(x) {
   const [w, m] = await Promise.allSettled([x.article ? lire(S.resume(x.article)) : null, x.notice ? lire(S.notice(x.notice)) : null]);
@@ -256,14 +284,16 @@ async function completer(id) {
 }
 let departements = null;
 function peindreBilan() { // badges, carte des départements, listes
-  const z = $('bilan'), oui = E.quoi === 'carnet' && Object.keys(E.carnet).length > 0; z.hidden = !oui; if (!oui) return;
-  const X = Object.values(E.carnet), D = {}; for (const x of X) if (x.statut === 'visite' && x.dep) D[x.dep] = (D[x.dep] || 0) + 1; const listes = [...new Set(X.map(x => x.liste).filter(Boolean))].sort(), s = changees(), vieux = (Date.now() - (s.quand || Date.now())) / 864e5;
+  const z = $('bilan'), oui = E.quoi === 'carnet' && (Object.keys(E.carnet).length > 0 || marches().length > 0); z.hidden = !oui; if (!oui) return;
+  const X = Object.values(E.carnet), visites = X.some(x => x.statut === 'visite'), D = {}; for (const x of X) if (x.statut === 'visite' && x.dep) D[x.dep] = (D[x.dep] || 0) + 1; const listes = [...new Set(X.map(x => x.liste).filter(Boolean))].sort(), s = changees(), vieux = (Date.now() - (s.quand || Date.now())) / 864e5;
   if (E.liste && !listes.includes(E.liste)) E.liste = '';
   if (!departements) { departements = []; fetch('donnees/departements.json').then(r => r.json()).then(j => { departements = j; peindreBilan(); }).catch(() => { departements = null; }); }
   z.innerHTML = `${copiePossible() ? '' : s.n >= 5 || (s.n && vieux > 30) ? '<p class="prudence">Ton carnet a changé depuis la dernière sauvegarde. Enregistre un fichier : bouton tout en bas.</p>' : ''}
     ${listes.length ? `<div class="puces"><button type="button" data-liste="" aria-pressed="${!E.liste}">Toutes les listes</button>${listes.map(l => `<button type="button" data-liste="${esc(l)}" aria-pressed="${l === E.liste}">${esc(l)}</button>`).join('')}</div>` : ''}
     <ul class="badges">${C.badges(E.carnet).filter(b => b.n || b.nom === 'Lieux visités').map(b => `<li class="${b.gagne ? 'gagne' : ''}" style="--v:${Math.min(1, b.n / b.but)}"><span>${b.nom}</span><b>${b.n}<small> sur ${b.but}</small></b></li>`).join('')}</ul>
     ${departements.length ? `<svg class="departements" viewBox="0 0 412 398" role="img" aria-label="${Object.keys(D).length} départements visités">${departements.map(([c, nom, d]) => `<path d="${d}"${D[c] ? ' class="vu"' : ''}><title>${esc(nom)}${D[c] ? ' : ' + enLieux(D[c]) : ''}</title></path>`).join('')}</svg>${Object.keys(D).some(c => c.startsWith('97')) ? `<p class="doux">Et outre-mer : ${Object.keys(D).filter(c => c.startsWith('97')).map(c => ({ 971: 'Guadeloupe', 972: 'Martinique', 973: 'Guyane', 974: 'La Réunion', 976: 'Mayotte' }[c])).join(', ')}.</p>` : ''}` : ''}
+    ${marches().length ? `<h2>Mes marches</h2><ul class="lignes">${marches().map(m => `<li><button type="button" class="lien" data-marche="${m.debut}">${nomMarche(m)}</button><span>${C.enKm(m.metres)}, ${duree(m.minutes)}</span></li>`).join('')}</ul>` : ''}
+    <p class="boutons">${visites ? `<button type="button" data-carnet="album">Mon album à imprimer</button> ${annees(E.carnet).slice(0, 4).map(a => `<button type="button" data-carnet="film" data-an="${a}">Le film de ${a}</button>`).join(' ')}` : ''} ${X.length ? `<button type="button" data-carnet="envoyer">Envoyer ${E.liste ? 'cette liste' : 'mes « À voir »'}</button>` : ''}</p>
     <p><label class="bouton">Ranger mes photos de balade<input type="file" id="photos-balade" class="cache" accept="image/jpeg" multiple></label></p>`;
 }
 // Des photos prises en balade rejoignent le lieu le plus proche, grâce à la position qu'elles contiennent. Tout reste sur l'appareil.
@@ -305,8 +335,12 @@ $('vue-explorer').addEventListener('click', e => {
   if (d.lieu) ouvrir(d.lieu);
   else if (d.famille) { E.masquees.has(d.famille) ? E.masquees.delete(d.famille) : E.masquees.add(d.famille); const k = d.famille; peindre(); document.querySelector(`[data-famille="${k}"]`)?.focus(); }
   else if (d.pratique !== undefined) pratiques();
+  else if (d.marche) { E.quoi = 'tous'; peindre(); balade.revoir(marches().find(m => m.debut === +d.marche)); }
+  else if (d.carnet === 'album') { enregistrerNote(); album(E.carnet, nomDe); }
+  else if (d.carnet === 'film') filmAnnee(E.carnet, d.an, nomDe, departements || []);
+  else if (d.carnet === 'envoyer') { const L2 = Object.values(E.carnet).filter(x => E.liste ? x.liste === E.liste : x.statut === 'avoir'); envoyerListe(E.liste || 'Mes lieux à voir', L2); }
   else if (d.liste !== undefined) { E.liste = d.liste; peindre(); }
-  else if (d.action) ({ boucle: balade.choixDuree, route: balade.formulaire, surprise, gpx: () => $('fichier-gpx').click() })[d.action]();
+  else if (d.action) ({ weekend: balade.weekend, sorties: balade.sorties, randos: balade.choisirRando, portee: () => balade.portee(), marche: enregistrer, boucle: balade.choixDuree, route: balade.formulaire, surprise, gpx: () => $('fichier-gpx').click() })[d.action]();
   else if (d.quoi) {
     E.quoi = d.quoi; E.limite = 40; if (Vue.mode !== 'relief') recadrer(); peindre();
     if (!E.endroit) document.dispatchEvent(new Event('carnet-ouvert'));
@@ -318,6 +352,7 @@ $('vue-explorer').addEventListener('click', e => {
   else if (b.id === 'exporter') exporter();
   else if (b.id === 'choisir-fichier') $('fichier').click();
 });
+$('plus-idees').addEventListener('click', e => { $('actions').classList.add('tout'); e.target.hidden = true; $('actions').querySelector('[data-action=portee]').focus(); });
 $('chercher-ici').addEventListener('click', () => { const c = carte.getCenter(); document.dispatchEvent(new CustomEvent('chercher-ici', { detail: { la: c.lat, lo: c.lng } })); });
 $('ouvrir-carnet').addEventListener('click', () => { E.quoi = 'carnet'; peindre(); document.dispatchEvent(new Event('carnet-ouvert')); });
 $('bilan').addEventListener('change', e => { if (e.target.id === 'photos-balade') { const F = [...e.target.files]; e.target.value = ''; if (F.length) rangerPhotos(F); } });
@@ -327,7 +362,7 @@ $('filtre-tri').addEventListener('change', e => { E.tri = e.target.value; E.limi
 $('fichier-gpx').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) balade.ouvrirGpx(f); });
 async function pratiques() {
   if (E.pratiques) { E.pratiques = null; return peindre(); } const moi = E.demande, { la, lo } = E.endroit;
-  try { const L2 = await lirePoints(la, lo, Math.min(E.km, 10)); if (moi !== E.demande) return; E.pratiques = L2.filter(p => ['eau', 'toilettes', 'pique', 'parking'].includes(p.sorte)).slice(0, 1500).map(p => ({ id: `pr:${p.la},${p.lo}`, nom: p.nom || C.POINTS[p.sorte][0], famille: 'pratique', type: C.POINTS[p.sorte][0], la: p.la, lo: p.lo, distance: p.distance, source: 'OpenStreetMap' })); } catch { $('alerte').textContent = 'La liste des points d’eau ne se charge pas.'; } peindre();
+  try { const L2 = await lirePoints(la, lo, Math.min(E.km, 10)); if (moi !== E.demande) return; E.pratiques = L2.filter(p => ['eau', 'toilettes', 'pique', 'parking', 'jeux'].includes(p.sorte)).slice(0, 1500).map(p => ({ id: `pr:${p.la},${p.lo}`, nom: p.nom || C.POINTS[p.sorte][0], famille: 'pratique', type: C.POINTS[p.sorte][0], la: p.la, lo: p.lo, distance: p.distance, source: 'OpenStreetMap' })); } catch { $('alerte').textContent = 'La liste des points d’eau ne se charge pas.'; } peindre();
 }
 $('rayon').addEventListener('change', e => { E.km = +e.target.value; if (E.endroit) { Vue.scene?.rayon(E.km); chercher(); } });
 $('fichier').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importer(f); });
@@ -363,4 +398,4 @@ $('ajout-photo').addEventListener('change', async e => {
   if (P.length) await ecrire(id, { photos: [...(E.carnet[id]?.photos || []), ...P] });
   if (ratees) $('fiche-alerte').textContent = ratees + ' photo(s) dans un format que ce navigateur ne sait pas lire.';
 });
-$('fiche').addEventListener('close', () => { taire(); enregistrerNote(); E.ouvert = null; mesurer(); });
+$('fiche').addEventListener('close', () => { taire(); enregistrerNote(); if (!$('fiche').open) E.ouvert = null; mesurer(); }); // une autre fiche a pu s'ouvrir entre-temps

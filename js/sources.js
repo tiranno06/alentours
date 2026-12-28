@@ -84,6 +84,18 @@ export const altitudesDe = P => `https://data.geopf.fr/altimetrie/1.0/calcul/alt
 export const departement = (la, lo) => `https://geo.api.gouv.fr/communes?lat=${la.toFixed(4)}&lon=${lo.toFixed(4)}&fields=nom,code,codeDepartement&format=json`;
 export const meteoRecente = (la, lo, jour) => meteoPassee(la, lo, jour).replace('archive-api.open-meteo.com/v1/archive', 'api.open-meteo.com/v1/forecast');
 
+export const isochrone = (la, lo, minutes, profil) => `https://data.geopf.fr/navigation/isochrone?resource=bdtopo-valhalla&point=${lo.toFixed(5)},${la.toFixed(5)}&costType=time&timeUnit=minute&costValue=${minutes}&profile=${profil}&direction=departure&geometryFormat=geojson`;
+
+// ── Sorties ──
+export const evenementsPublics = (la, lo, km, du, au) => 'https://public.opendatasoft.com/api/explore/v2.1/catalog/datasets/evenements-publics-openagenda/records?limit=100&order_by=firstdate_begin%20desc&select=' + q('title_fr,canonicalurl,conditions_fr,daterange_fr,timings,status,attendancemode,location_name,location_city,location_coordinates') + `&where=${q(`within_distance(location_coordinates,geom'POINT(${lo.toFixed(3)} ${la.toFixed(3)})',${km}km) and firstdate_begin<="${au}T23:59:59" and lastdate_end>="${du}T00:00:00"`)}`;
+export const gares = (la, lo, km) => `https://ressources.data.sncf.com/api/explore/v2.1/catalog/datasets/gares-de-voyageurs/records?limit=20&select=nom,position_geographique,codes_uic&where=${q(`within_distance(position_geographique,geom'POINT(${lo.toFixed(4)} ${la.toFixed(4)})',${km}km)`)}`;
+export const randos = (la, lo, km) => wfs('itineraire_autre', 'cleabs,nature,nature_detaillee,toponyme', `BBOX(geometrie,${cadre(la, lo, km).join(',')},'EPSG:4326') AND toponyme IS NOT NULL AND nature IN ('Itinéraire de randonnée pédestre','Itinéraire cyclable','Véloroute')`, 1000);
+export const traceRando = ids => wfs('itineraire_autre', 'geometrie', `cleabs IN (${ids.map(i => `'${String(i).replace(/[^A-Za-z0-9_]/g, '')}'`).join(',')})`, 60);
+
+// ── Risques officiels ──
+const RISQUES = 'https://georisques.gouv.fr/api/v1/';
+export const risques = code => `${RISQUES}gaspar/risques?code_insee=${code}`, arretes = code => `${RISQUES}gaspar/catnat?page_size=100&code_insee=${code}`, zoneSismique = code => `${RISQUES}zonage_sismique?code_insee=${code}`, radon = code => `${RISQUES}radon?code_insee=${code}`, argile = (la, lo) => `${RISQUES}rga?latlon=${lo.toFixed(5)},${la.toFixed(5)}`;
+
 // ── Outils de la vue en relief ──
 const wfs = (couche, champs, filtre, n) => `https://data.geopf.fr/wfs?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&SRSNAME=EPSG:4326&COUNT=${n}&TYPENAMES=BDTOPO_V3:${couche}${champs ? '&PROPERTYNAME=' + champs : ''}&CQL_FILTER=${q(filtre)}`;
 export const surfacesEau = (la, lo, km) => wfs('surface_hydrographique', 'geometrie', `BBOX(geometrie,${cadre(la, lo, km).join(',')},'EPSG:4326')`, 600);

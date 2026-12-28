@@ -2,9 +2,10 @@
 import * as C from './calculs.js';
 import * as S from './sources.js';
 import { lire, JOUR } from './reseau.js';
+import { lireRisques } from './sorties.js';
 import { VIE, comparer, avecHabitants, population } from './vie.js';
 
-const { esc } = C, $ = id => document.getElementById(id);
+const { esc, majuscule } = C, $ = id => document.getElementById(id);
 const euros = n => Math.round(n).toLocaleString('fr-FR') + ' €', nombre = n => n.toLocaleString('fr-FR');
 const jour = d => new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 let vu = '', demande = 0, ici = null;
@@ -60,7 +61,7 @@ const faites = new Set();
 $('vie').innerHTML = Object.entries(VIE).map(([k, [titre]]) => `<details data-vie="${k}"><summary>${titre}</summary><div class="bloc" id="c-${k}"><p>Choisis d’abord un endroit.</p></div></details>`).join('');
 function ouvrirVie(d) { const k = d.dataset.vie; if (!ici?.commune || faites.has(k)) return; faites.add(k); lancer(k, demande); }
 $('vie').addEventListener('toggle', e => { if (e.target.open) ouvrirVie(e.target); }, true);
-$('vie').addEventListener('submit', async e => { e.preventDefault(); const z = e.target.nextElementSibling; z.innerHTML = '<p class="doux">Lecture…</p>'; try { z.innerHTML = await comparer(ici.commune, e.target.elements[0].value.trim()); } catch { z.innerHTML = '<p class="panne">Une des sources ne répond pas. Réessaie dans un instant.</p>'; } });
+$('vie').addEventListener('submit', async e => { e.preventDefault(); const z = e.target.nextElementSibling; z.innerHTML = '<p class="doux">Lecture…</p>'; try { z.innerHTML = await comparer(ici.commune, ...[...e.target.querySelectorAll('input')].map(i => i.value.trim()).filter(Boolean)); } catch { z.innerHTML = '<p class="panne">Une des sources ne répond pas. Réessaie dans un instant.</p>'; } });
 $('imprimer').addEventListener('click', async () => {
   if (!ici?.commune) return; const texte = [...document.querySelectorAll('#vue-commune > h1, #vue-commune > p, #vue-commune > h2, #vue-commune > .bloc, #vie details[open]')].map(x => x.innerText.trim()).join('\n\n');
   if (window.AppAlentours?.partager) window.AppAlentours.partager(ici.commune.nom, texte); else if (window.AppAlentours && navigator.clipboard) { await navigator.clipboard.writeText(texte).catch(() => {}); $('imprimer').textContent = 'Texte copié'; } else print();
@@ -100,8 +101,12 @@ const PARTIES = {
       ${K.taxe === null ? '' : `<p>Taxe foncière sur les bâtiments : la commune applique un taux de ${nombre(K.taxe)} %${K.taxeMoyenne ? `, contre ${nombre(K.taxeMoyenne)} % en moyenne` : ''}. L’intercommunalité peut en ajouter un autre.</p>`}
       <p class="source">Une commune qui rend plus de services, ou qui reçoit beaucoup de touristes pour peu d’habitants, a des chiffres par habitant plus élevés : ce n’est pas forcément une mauvaise gestion. Source : ministère de l’Économie.</p>${vieille(ancienne)}`;
   }],
-  risques: ['Géorisques', async c => `<p>Inondation, séisme, argile, radon : l’État tient la liste des risques de chaque adresse.</p><p><a class="bouton" href="https://www.georisques.gouv.fr/" target="_blank" rel="noopener">Ouvrir Géorisques</a></p>
-    <p class="source">Le résumé pour ${esc(c.nom)} n’est pas encore affiché ici.${Date.now() < Date.UTC(2027, 0, 5) ? ' Géorisques est fermé volontairement jusqu’au 28 décembre 2026, puis du 31 décembre au 4 janvier 2027.' : ''}</p>`],
+  risques: ['Géorisques', async (c, i) => {
+    const o = { duree: 30 * JOUR }, liste = await lire(S.risques(c.code), o), [seisme, radon, argile, arretes] = await Promise.all([S.zoneSismique(c.code), S.radon(c.code), S.argile(i.la, i.lo), S.arretes(c.code)].map(u => lire(u, o).then(r => r.donnees).catch(() => null))), R = lireRisques({ liste: liste.donnees, seisme, radon, argile, arretes });
+    return `${R.risques.length ? `<ul class="lignes serres">${R.risques.map(r => `<li><b>${r.nom}</b><span>${majuscule(esc(r.detail)) || 'Risque connu dans la commune'}</span></li>`).join('')}</ul>` : '<p>Aucun risque particulier recensé pour cette commune.</p>'}
+      ${R.catastrophes ? `<p>L’État y a reconnu ${R.catastrophes} catastrophe${R.catastrophes > 1 ? 's naturelles' : ' naturelle'} depuis 1982${R.derniere ? `, la dernière en ${R.derniere.annee} (${esc(R.derniere.quoi.toLowerCase().replace('et/ou', 'ou'))})` : ''}.</p>` : ''}<p><a class="bouton" href="https://www.georisques.gouv.fr/" target="_blank" rel="noopener">Rapport complet pour une adresse</a></p>
+      <p class="source">Un risque présent dans la commune ne touche pas forcément chaque maison. Avant d’acheter ou de louer, demande le rapport à l’adresse exacte. Source : Géorisques, ministère de la Transition écologique.</p>${vieille(liste.ancienne)}`;
+  }],
 };
 function barre(nom, valeur, limite, texte, repere, date) {
   return `<div class="jauge${valeur > limite ? ' trop' : ''}" style="--v:${Math.min(1, valeur / limite)}"><span>${nom}</span><b>${texte}</b><small>${repere} ; mesure du ${jour(date)}</small></div>`;

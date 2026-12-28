@@ -10,6 +10,8 @@ import * as temps from './temps.js';
 import { fermerOutil } from './outils3d.js';
 import { brancher as brancherTelephone } from './telephone.js';
 import './preferences.js';
+import './refaire.js';
+import { lireLien } from './album.js';
 import { dire, voyager, versEspace, changerAmbiance, mesurer } from './vue.js';
 
 const $ = id => document.getElementById(id);
@@ -92,9 +94,12 @@ document.addEventListener('carnet-ouvert', afficherOnglet);
 const nommerCommune = nom => { $('commune-nom').textContent = nom ? nom + ', à la loupe' : 'Ta commune à la loupe'; };
 document.addEventListener('commune-connue', e => nommerCommune(e.detail));
 
-addEventListener('hashchange', afficherOnglet);
+function listeRecue() { // un lien « #liste=… » envoyé par quelqu'un
+  if (!location.hash.startsWith('#liste=')) return; const r = lireLien(location.hash); history.replaceState(null, '', '#explorer'); if (r) explorer.recevoirListe(r); else dire('Ce lien de liste est incomplet : demande qu’on te le renvoie.', 8000);
+}
+addEventListener('hashchange', () => { listeRecue(); afficherOnglet(); });
 if (endroit) { $('q').value = endroit.nom; voyager(endroit, explorer.rayon(), true); }
-explorer.pret().then(() => { afficherOnglet(); brancherTelephone({ choisirPoint, chercher }); });
+explorer.pret().then(() => { listeRecue(); afficherOnglet(); brancherTelephone({ choisirPoint, chercher }); });
 nettoyerCopies();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 

@@ -38,7 +38,7 @@ jobs:
         run: |
           pip install --quiet --break-system-packages osmium==4.4.0 openpyxl==3.1.5
           # une source en panne laisse l'ancienne liste en place
-          for o in points population monuments evenements; do
+          for o in points population monuments evenements personnages; do
             python3 "outils/$o.py" > journal.txt 2>&1 || { tail -5 journal.txt; echo "::error::Liste non refaite : $o"; echo "$o" >> "$RUNNER_TEMP/ratees"; git checkout -- donnees; git clean -fdq donnees; }
             tail -2 journal.txt; rm -f journal.txt
             git add donnees

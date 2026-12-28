@@ -4,6 +4,7 @@ import { dansPolygone } from './terrain.js';
 import * as S from './sources.js';
 import { lire, JOUR } from './reseau.js';
 import { V, changerVue } from './vue.js';
+import { points } from './points.js';
 
 const $ = id => document.getElementById(id), nombre = n => n.toLocaleString('fr-FR');
 let ici = null, actif = false, demande = 0, montree = 0, film = 0, vu = '';
@@ -67,6 +68,7 @@ async function lireFaits() {
     html = L.length ? `<p>À moins de ${km} km :</p><ul class="lignes">${L.slice(0, 40).map(x => `<li><a href="https://fr.wikipedia.org/wiki/${encodeURIComponent(x.article)}" target="_blank" rel="noopener">${esc(x.nom)}</a><span>${esc(quand(x.date))}${x.sorte && !/^(bataille|siège|combat|massacre|traité|accident|incendie|inondation|attentat|séisme|catastrophe|naufrage|émeute|raid|opération)/i.test(x.nom) ? ', ' + x.sorte.toLowerCase() : ''}, à ${enKm(x.distance)}</span></li>`).join('')}</ul>` : '<p>Aucune bataille, catastrophe ou traité connu à moins de 30 km.</p>';
     html += '<p class="source">Événements ayant un article sur Wikipédia. L’endroit exact est parfois approximatif. Source : Wikidata.</p>';
   } catch { html = '<p class="panne">La liste des événements ne se charge pas.</p>'; }
+  try { const M = (await points(moi.la, moi.lo, 3)).filter(p => p.sorte === 'morts').sort((a, b) => a.distance - b.distance).slice(0, 3); if (M.length) html += `<h3>Se souvenir</h3><ul class="lignes">${M.map(p => `<li><a href="https://www.openstreetmap.org/?mlat=${p.la}&amp;mlon=${p.lo}#map=18/${p.la}/${p.lo}" target="_blank" rel="noopener">${esc(p.nom || 'Monument aux morts')}</a><span>À ${enKm(p.distance)}</span></li>`).join('')}</ul>`; } catch { /* la liste des points manque : le reste s'affiche */ }
   if (moi === ici) z.innerHTML = html;
 }
 // ── villes, champs, forêts : 1990 et 2018 ──

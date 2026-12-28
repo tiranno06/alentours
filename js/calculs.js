@@ -3,7 +3,7 @@
 export const FAMILLES = {
   chateau: ['Châteaux', '#7b3fa0'], religieux: ['Églises et abbayes', '#2463b4'], ruine: ['Ruines et villages disparus', '#c2571a'],
   fort: ['Forts et ouvrages militaires', '#b3202c'], pierre: ['Mégalithes et vestiges', '#5e7a1f'], grotte: ['Grottes et gouffres', '#0f7f86'],
-  mine: ['Anciennes mines et carrières', '#8a6a00'], vue: ['Points de vue', '#d6338a'], cascade: ['Cascades', '#1c8fd0'], moulin: ['Moulins', '#a0632d'], lavoir: ['Lavoirs', '#3f8f8a'], arbre: ['Arbres remarquables', '#2f8a3a'], monument: ['Autres monuments', '#5b6770'],
+  mine: ['Anciennes mines et carrières', '#8a6a00'], vue: ['Points de vue', '#d6338a'], cascade: ['Cascades', '#1c8fd0'], moulin: ['Moulins', '#a0632d'], musee: ['Musées', '#e0a100'], loisir: ['Zoos et parcs', '#e5532d'], baignade: ['Baignades', '#12a5b8'], lavoir: ['Lavoirs', '#3f8f8a'], arbre: ['Arbres remarquables', '#2f8a3a'], monument: ['Autres monuments', '#5b6770'],
 };
 
 export function esc(s) {
@@ -121,7 +121,7 @@ export function fusionner(liste, la, lo, km) {
 }
 // Ce qui vaut le détour passe avant les immeubles et magasins protégés pour leur façade.
 const ORDINAIRE = /^(magasin|immeuble|maison|hotel|villa|boutique|ferme|usine|batiment|appartement|pharmacie|boulangerie|cafe|restaurant|garage|bureau|croix|monument aux morts)\b/;
-export const interet = x => (x.article ? 3 : 0) + (x.photo ? 2 : 0) + ({ chateau: 3, ruine: 3, cascade: 3, grotte: 2.5, fort: 2, pierre: 2, vue: 2, religieux: 1.5, arbre: 1, moulin: 1 }[x.famille] || 0) - (x.nom ? 0 : 2) - (x.famille !== 'chateau' && ORDINAIRE.test(simple(x.nom)) ? (x.article ? 2 : 4) : 0);
+export const interet = x => (x.article ? 3 : 0) + (x.photo ? 2 : 0) + ({ chateau: 3, ruine: 3, cascade: 3, grotte: 2.5, fort: 2, pierre: 2, vue: 2, religieux: 1.5, arbre: 1, moulin: 1, musee: 3, loisir: 3, baignade: 1.5 }[x.famille] || 0) - (x.nom ? 0 : 2) - (x.famille !== 'chateau' && ORDINAIRE.test(simple(x.nom)) ? (x.article ? 2 : 4) : 0);
 export const parInteret = (L, km) => { const n = x => interet(x) - (x.distance || 0) / (km * 1000) * 5; return [...L].sort((a, b) => n(b) - n(a) || a.distance - b.distance); };
 
 // ── météo : on ne regarde que la journée (9 h à 18 h, heure de Paris) ──
@@ -242,10 +242,10 @@ export function lireAurores(j, maintenant) { // plus fort indice Kp annoncé pou
 
 // ── la vie de la commune ──
 // Points pratiques livrés avec le site (outils/points.py) : clé → [nom, famille d'usage].
-export const POINTS = { pharmacie: ['Pharmacie', 'vie'], hopital: ['Hôpital', 'vie'], boulangerie: ['Boulangerie', 'vie'], supermarche: ['Supermarché', 'vie'], superette: ['Supérette', 'vie'], ferme: ['Vente à la ferme', 'vie'], marche: ['Marché', 'vie'], poste: ['Poste', 'vie'], banque: ['Banque', 'vie'], billets: ['Distributeur de billets', 'vie'], borne: ['Borne de recharge', 'vie'], bibliotheque: ['Bibliothèque', 'vie'], cinema: ['Cinéma', 'vie'],
+export const POINTS = { pharmacie: ['Pharmacie', 'vie'], hopital: ['Hôpital', 'vie'], boulangerie: ['Boulangerie', 'vie'], supermarche: ['Supermarché', 'vie'], superette: ['Supérette', 'vie'], ferme: ['Vente à la ferme', 'vie'], marche: ['Marché', 'vie'], poste: ['Poste', 'vie'], banque: ['Banque', 'vie'], billets: ['Distributeur de billets', 'vie'], borne: ['Borne de recharge', 'vie'], musee: ['Musée', 'balade'], zoo: ['Zoo ou aquarium', 'balade'], parc: ['Parc de loisirs', 'balade'], baignade: ['Baignade', 'balade'], jeux: ['Aire de jeux', 'balade'], morts: ['Monument aux morts', 'balade'], horaires: ['Horaires', 'balade'], bibliotheque: ['Bibliothèque', 'vie'], cinema: ['Cinéma', 'vie'],
   eau: ['Eau potable', 'balade'], toilettes: ['Toilettes', 'balade'], pique: ['Pique-nique', 'balade'], parking: ['Parking', 'balade'], vue: ['Point de vue', 'balade'], cascade: ['Cascade', 'balade'], moulin: ['Moulin', 'balade'], lavoir: ['Lavoir', 'balade'], arbre: ['Arbre remarquable', 'balade'] };
 export function pointsAutour(J, la, lo, km) { // J : les carrés lus ; rend les points à moins de km, du plus proche au plus loin
-  const L = []; for (const j of J) for (const [sorte, P] of Object.entries(j)) if (POINTS[sorte]) for (const [a, o, nom] of P) { const d = distance(la, lo, a, o); if (d <= km * 1000) L.push({ sorte, nom: nom || '', la: a, lo: o, distance: d }); }
+  const L = []; for (const j of J) for (const [sorte, P] of Object.entries(j)) if (POINTS[sorte]) for (const [a, o, nom, infos] of P) { const d = distance(la, lo, a, o); if (d <= km * 1000) L.push({ sorte, nom: nom || '', la: a, lo: o, distance: d, ...(infos && { infos }) }); }
   return L.sort((a, b) => a.distance - b.distance);
 }
 export function lireServices(L) { // par type : combien, et le plus proche (la liste est déjà triée)
@@ -281,8 +281,17 @@ export function marees(j, la, lo, maintenant) { // pleines et basses mers, par i
 }
 
 // ── balades ──
-const NATURE = { vue: 'Point de vue', cascade: 'Cascade', moulin: 'Moulin', lavoir: 'Lavoir', arbre: 'Arbre remarquable' };
-export const lieuxDePoints = L => L.filter(p => NATURE[p.sorte] && !/^(borne|puisage)\b/i.test(p.nom)).map(p => ({ id: `osm:${p.la},${p.lo}`, nom: majuscule(p.nom), famille: p.sorte, type: NATURE[p.sorte], la: p.la, lo: p.lo, source: 'OpenStreetMap' }));
+const NATURE = { vue: 'Point de vue', cascade: 'Cascade', moulin: 'Moulin', lavoir: 'Lavoir', arbre: 'Arbre remarquable', musee: 'Musée', zoo: 'Zoo ou aquarium', parc: 'Parc de loisirs', baignade: 'Baignade' };
+export const lieuxDePoints = L => L.filter(p => NATURE[p.sorte] && !/^(borne|puisage)\b/i.test(p.nom)).map(p => ({ id: `osm:${p.la},${p.lo}`, nom: majuscule(p.nom), famille: { zoo: 'loisir', parc: 'loisir' }[p.sorte] || p.sorte, type: NATURE[p.sorte], la: p.la, lo: p.lo, source: 'OpenStreetMap', ...(p.infos && { infos: p.infos }) }));
+// Une envie du moment. Gratuit, poussette et chien ne sont affirmés que si quelqu'un l'a noté sur place.
+export const ENVIES = { pluie: 'Quand il pleut', enfants: 'Avec des enfants', gratuit: 'Gratuit', poussette: 'En poussette ou en fauteuil', chien: 'Avec un chien' };
+export function convient(x, envie) {
+  const f = x.famille, i = x.infos || {};
+  if (envie === 'pluie') return f === 'musee' || f === 'grotte' || (f === 'loisir' && /aqua|océan|marin/i.test(x.nom)) || (['chateau', 'religieux'].includes(f) && !!x.article);
+  if (envie === 'enfants') return ['loisir', 'baignade', 'grotte', 'cascade', 'moulin', 'ruine', 'pratique'].includes(f) || (['chateau', 'fort', 'musee'].includes(f) && !!(x.article || x.infos));
+  if (envie === 'gratuit') return i.g === 1 || (i.g === undefined && ['vue', 'cascade', 'lavoir', 'arbre', 'pierre'].includes(f));
+  if (envie === 'poussette') return i.r === 1; if (envie === 'chien') return i.c === 1; return true;
+}
 export function vers(la, lo, cap, metres) { const r = Math.PI / 180, d = metres / 6371000; return [la + d * Math.cos(cap * r) / r, lo + d * Math.sin(cap * r) / Math.cos(la * r) / r]; } // point à une distance et une direction données
 export function etapesBoucle(L, la, lo, metres, cap) { // un tour en cercle qui part d'ici ; chaque étape rejoint un beau lieu s'il y en a un tout près
   const r = metres / (2 * Math.PI) / 1.25, [ca, co] = vers(la, lo, cap, r), pris = new Set();
@@ -374,6 +383,6 @@ export function lirePartage(texte) {
 export const enFrance = (la, lo) => (la > 41 && la < 51.4 && lo > -5.6 && lo < 9.9) || (la > -22 && la < 18.6 && ((lo > -63.5 && lo < -51) || (lo > 44.5 && lo < 56)));
 // Lieux à signaler pendant une balade : ceux du carnet « à voir », puis les plus intéressants autour ; jamais ceux déjà visités.
 export function aSignaler(L, carnet, la, lo, km = 25, max = 1200) {
-  const R = new Map(); for (const x of [...Object.values(carnet).filter(x => x.statut === 'avoir'), ...L]) { if (carnet[x.id]?.statut === 'visite' || R.has(x.id) || (!carnet[x.id] && (interet(x) < 1 || !x.nom)) || !(x.article || x.photo || carnet[x.id] || ['cascade', 'moulin', 'vue', 'grotte', 'chateau', 'ruine'].includes(x.famille))) continue; const d = distance(la, lo, x.la, x.lo); if (d <= km * 1000) R.set(x.id, { id: x.id, nom: x.nom || x.type, la: x.la, lo: x.lo, type: FAMILLES[x.famille]?.[0] || '', famille: x.famille, d }); }
+  const R = new Map(); for (const x of [...Object.values(carnet).filter(x => x.statut === 'avoir'), ...L]) { if (carnet[x.id]?.statut === 'visite' || R.has(x.id) || (!carnet[x.id] && (interet(x) < 1 || !x.nom)) || !(x.article || x.photo || carnet[x.id] || ['cascade', 'moulin', 'vue', 'grotte', 'chateau', 'ruine', 'musee'].includes(x.famille))) continue; const d = distance(la, lo, x.la, x.lo); if (d <= km * 1000) R.set(x.id, { id: x.id, nom: x.nom || x.type, la: x.la, lo: x.lo, type: FAMILLES[x.famille]?.[0] || '', famille: x.famille, d }); }
   return [...R.values()].sort((a, b) => a.d - b.d).slice(0, max).map(({ d, ...x }) => x);
 }

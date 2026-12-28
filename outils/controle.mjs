@@ -1,8 +1,9 @@
 // Vérifie que chaque source du site répond encore, et que sa réponse se lit toujours. Lancé chaque semaine par .github/workflows/sources.yml.
 //   node outils/controle.mjs
 import * as S from '../js/sources.js';
+import * as So from '../js/sorties.js';
 import * as C from '../js/calculs.js';
-const la = 43.2066, lo = 2.364, ville = { la: 43.213, lo: 2.351 }, hier = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10), code = '11069', maintenant = new Date(), plein = j => j?.features?.length > 0;
+const la = 43.2066, lo = 2.364, ville = { la: 43.213, lo: 2.351 }, hier = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10), jour = n => hier(-n), code = '11069', maintenant = new Date(), plein = j => j?.features?.length > 0;
 const ESSAIS = [
   ['Recherche d’adresses (IGN)', S.chercherEndroit('Carcassonne'), (...J) => C.classerEndroits(J.map(j => j.features), 'Carcassonne')[0]?.nom === 'Carcassonne'],
   ['Lieux de l’IGN', S.ign(la, lo, 5), (...J) => J.some(j => C.lireIgn(j).length)],
@@ -28,6 +29,10 @@ const ESSAIS = [
   ['Séismes', [S.seismes(la, lo, hier(365))], j => plein(j)],
   ['Espèces (iNaturalist)', [S.especes(la, lo, maintenant.getMonth() + 1)], j => C.lireEspeces(j).length],
   ['Météo d’autrefois', [S.meteoPassee(la, lo, '1990-07-14')], j => C.tempsPasse(j)],
+  ['Risques officiels (Géorisques)', [S.risques(code), S.zoneSismique(code), S.radon(code), S.arretes(code), S.argile(la, lo)], (liste, seisme, radon, arretes, argile) => So.lireRisques({ liste, seisme, radon, arretes, argile }).risques.length > 2],
+  ['Sorties (OpenAgenda)', [S.evenementsPublics(48.85, 2.35, 15, jour(0), jour(6))], j => So.lireSorties(j, 48.85, 2.35, jour(0), jour(6), maintenant).length],
+  ['Gares (SNCF)', [S.gares(la, lo, 40)], j => j.results[0]?.position_geographique.lat],
+  ['Randonnées balisées et temps de trajet (IGN)', [S.randos(45.8995, 6.1287, 5), S.isochrone(la, lo, 30, 'car')], (a, b) => So.lireRandos(a).length && b.geometry],
   ['Photos de rue (Panoramax)', [S.photosRue(43.2163, 2.355, 500)], j => C.lirePhotosRue(j, 43.2163, 2.355).length],
 ];
 const lire = async (u, sorte) => { const r = await fetch(u, { signal: AbortSignal.timeout(40000), headers: { 'User-Agent': 'controle-sources/1.0' } }); if (!r.ok) throw new Error('réponse ' + r.status); if (!sorte) return r.json(); const t = await r.arrayBuffer(); if (sorte === 'image' ? !/^image/.test(r.headers.get('content-type')) || t.byteLength < 200 : t.byteLength !== 64 * 64 * 4) throw new Error('contenu inattendu'); return t; };

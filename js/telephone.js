@@ -3,6 +3,7 @@ import * as C from './calculs.js';
 import * as S from './sources.js';
 import * as explorer from './explorer.js';
 import { dire } from './vue.js';
+import { lireLien } from './album.js';
 
 export function brancher({ choisirPoint, chercher }) {
   const A = window.AppAlentours; if (!A?.recu) return;
@@ -10,7 +11,7 @@ export function brancher({ choisirPoint, chercher }) {
   async function recevoir() {
     let r; try { r = JSON.parse(A.recu() || 'null'); } catch { return; } if (!r) return;
     if (r.lieu) { const x = r.lieu; if (Number.isFinite(x.la) && Number.isFinite(x.lo)) { location.hash = 'explorer'; await choisirPoint(x.la, x.lo, String(x.nom || '')); await explorer.ouvrirLieu({ id: String(x.id), nom: String(x.nom || ''), type: '', famille: Object.hasOwn(C.FAMILLES, x.famille) ? x.famille : 'monument', la: x.la, lo: x.lo }); } return; }
-    const p = C.lirePartage(r.texte); if (!p) return dire('Aucun lieu reconnu dans ce partage. Écris plutôt son nom.', 8000);
+    const liste = lireLien(r.texte); if (liste) return explorer.recevoirListe(liste); const p = C.lirePartage(r.texte); if (!p) return dire('Aucun lieu reconnu dans ce partage. Écris plutôt son nom.', 8000);
     if (p.recherche) { document.getElementById('q').value = p.recherche; return chercher(p.recherche, true); }
     if (!C.enFrance(p.la, p.lo)) return dire('Ce lieu est hors de France : Alentours ne le connaît pas.', 8000); choisirPoint(p.la, p.lo, p.nom);
   }

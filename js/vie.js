@@ -3,6 +3,7 @@ import * as C from './calculs.js';
 import * as S from './sources.js';
 import { lire, HEURE, JOUR } from './reseau.js';
 import { points } from './points.js';
+import { lireRisques } from './sorties.js';
 
 const { esc, enKm } = C, nombre = n => n.toLocaleString('fr-FR'), pour = (a, b) => b ? Math.round(a / b * 100) : 0;
 const jour = d => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }), page = (url, texte) => `<p><a class="bouton" href="${url}" target="_blank" rel="noopener">${texte}</a></p>`;
@@ -15,6 +16,10 @@ export const VIE = {
     const max = Math.max(...P.map(p => p.n)), haut = P.find(p => p.n === max), a = P[0], z = P.at(-1), L = 300, H = 110, x = an => (an - a.an) / Math.max(1, z.an - a.an) * L, y = n => H - n / Math.max(1, max) * (H - 8), T = P.map(p => `${x(p.an).toFixed(1)},${y(p.n).toFixed(1)}`).join(' ');
     return `${g ? `<p>On les appelle les ${esc(g.replace(/, /, ' et les '))}.</p>` : ''}<p><b>${nombre(z.n)}</b> habitants en ${z.an}, contre ${nombre(a.n)} en ${a.an}. ${haut.an === z.an ? 'La commune n’a jamais été aussi peuplée.' : `Le maximum : ${nombre(haut.n)} en ${haut.an}.`}</p>
       <svg class="courbe" viewBox="0 0 ${L} ${H + 18}" role="img" aria-label="Population de ${a.an} à ${z.an}"><polygon points="0,${H} ${T} ${L},${H}"/><polyline points="${T}"/><text x="0" y="${H + 14}">${a.an}</text><text x="${x(1946)}" y="${H + 14}" text-anchor="middle">1946</text><text x="${L}" y="${H + 14}" text-anchor="end">${z.an}</text></svg><p class="source">Dans les limites actuelles de la commune. Sources : Insee${g ? ', Habitants.fr pour le nom' : ''}.</p>`;
+  }],
+  personnages: ['Ils sont nés ici', 'La liste des personnages', async c => {
+    const r = await fetch(`donnees/personnages/${c.code.startsWith('97') ? c.code.slice(0, 3) : c.code.slice(0, 2)}.json`), L = r.ok ? (await r.json())[c.code] : null; if (!L?.length) return '<p>Aucun personnage très connu n’est noté comme né dans cette commune.</p>';
+    return `<ul class="lignes serres">${L.map(([nom, a, b, quoi, article]) => `<li><b><a href="https://fr.wikipedia.org/wiki/${encodeURIComponent(article)}" target="_blank" rel="noopener">${esc(nom)}</a></b><span>${[a ? (b ? `${a}-${b}` : `naissance en ${a}`) : '', esc(quoi)].filter(Boolean).join(', ')}</span></li>`).join('')}</ul><p class="source">Personnes connues dans au moins dix langues sur Wikipédia. Source : Wikidata.</p>`;
   }],
   elus: ['Le maire et les élections', 'Le ministère de l’Intérieur', async c => {
     const [m, un, deux] = await Promise.all([lire(S.maire(c.code)), lire(S.municipales(c.code, 1)), lire(S.municipales(c.code, 2)).catch(() => null)]), M = m.donnees.data?.[0], E2 = C.lireElection(deux?.donnees.data?.[0]), E = E2 || C.lireElection(un.donnees.data?.[0]);
@@ -58,23 +63,29 @@ export const VIE = {
     const p = (await lire(S.parcelle(ici.la, ici.lo))).donnees.features?.[0]?.properties; if (!p) return '<p>Pas de parcelle ici : c’est sans doute une rue, une place ou une rivière. Touche un autre point de la carte.</p>';
     return `<p>Parcelle <b>${esc(p.section)} ${esc(String(p.numero).replace(/^0+/, ''))}</b>, ${p.contenance ? nombre(p.contenance) + ' m²' : 'surface non indiquée'}.</p>${page('https://www.cadastre.gouv.fr/', 'Voir le plan officiel')}<p class="source">Le nom du propriétaire n’est pas public. Source : cadastre, par l’IGN.</p>`;
   }],
+  transports: ['Les gares', 'La SNCF', async (c, ici) => {
+    const L = ((await lire(S.gares(ici.la, ici.lo, 40))).donnees.results || []).map(g => ({ nom: g.nom, la: g.position_geographique?.lat, lo: g.position_geographique?.lon })).filter(g => Number.isFinite(g.la)).map(g => ({ ...g, d: C.distance(ici.la, ici.lo, g.la, g.lo) })).sort((a, b) => a.d - b.d).slice(0, 4); if (!L.length) return '<p>Aucune gare de voyageurs à moins de 40 km.</p>';
+    const T = await Promise.all(L.map(g => lire(S.trajet([ici, g], g.d < 1500 ? 'pedestrian' : 'car'), { attente: 12000 }).then(r => r.donnees.duration).catch(() => null)));
+    return `<ul class="lignes">${L.map((g, i) => `<li><b>${esc(g.nom)}</b><span>À ${enKm(g.d)}${T[i] ? `, ${C.enDuree(T[i] / 60)} ${g.d < 1500 ? 'à pied' : 'en voiture'}` : ''}</span></li>`).join('')}</ul>${page('https://www.sncf-connect.com/', 'Horaires des trains, SNCF Connect')}<p class="source">Distances à vol d’oiseau, temps de trajet sans les bouchons. Une gare affichée peut n’avoir que peu de trains. Sources : SNCF, IGN.</p>`;
+  }],
   internet: ['Internet et téléphone', 'L’Arcep', async () => `<p>La fibre et le réseau mobile changent d’une adresse à l’autre. L’Arcep, l’autorité des télécoms, tient les deux cartes à jour.</p>${page('https://maconnexioninternet.arcep.fr/', 'Fibre à une adresse')}${page('https://monreseaumobile.arcep.fr/', 'Réseau mobile à une adresse')}`],
-  comparer: ['Comparer avec une autre commune', 'La liste des communes', async c => `<form class="comparer"><label>Comparer ${esc(c.nom)} avec <input type="search" required autocomplete="off" aria-label="Autre commune"></label> <button type="submit">Comparer</button></form><div role="status"></div>`],
+  comparer: ['Où habiter ? Comparer des communes', 'La liste des communes', async c => `<form class="comparer"><label>Comparer ${esc(c.nom)} avec <input type="search" required autocomplete="off" aria-label="Autre commune"></label> <label>et avec <input type="search" autocomplete="off" aria-label="Troisième commune, si tu veux" placeholder="si tu veux"></label> <button type="submit">Comparer</button></form><div role="status"></div>`],
 };
 const ord = k => { const i = ['Ecole', 'Collège', 'Lycée'].indexOf(k); return i < 0 ? 9 : i; };
 
 // Un seul chiffre d'habitants partout : le dernier recensement de l'Insee, sinon celui de la liste des communes.
 export async function avecHabitants(c) { const n = (await population(c.code).catch(() => null))?.at(-1)?.n; return Number.isFinite(n) ? { ...c, population: n } : c; }
-export async function comparer(a, nom) {
-  const b = (await lire(S.communesNommees(nom))).donnees[0]; if (!b) return '<p>Aucune commune trouvée avec ce nom.</p>';
+const centreDe = async code => { const [lo, la] = (await lire(S.mairie(code))).donnees.mairie.coordinates; return { la, lo }; };
+export async function comparer(a, ...noms) {
+  const B = await Promise.all(noms.map(async nom => (await lire(S.communesNommees(nom))).donnees[0])), rate = B.findIndex(b => !b); if (rate >= 0) return `<p>Aucune commune trouvée avec le nom « ${esc(noms[rate])} ».</p>`; const T = [a, ...B];
   const euro = n => n === null || n === undefined ? '–' : Math.round(n).toLocaleString('fr-FR') + ' €', essai = p => p.catch(() => null);
   const lireUne = async c => {
     c = await avecHabitants(c);
     const jeu = C.dernierJeu(((await essai(lire(S.listeComptes)))?.donnees.results || []).map(x => x.dataset_id));
-    const [v, k, p] = await Promise.all([/^(57|67|68|976)/.test(c.code) ? null : essai(lire(S.ventes(c.code), { duree: 7 * JOUR })), jeu ? essai(lire(S.comptes(jeu, ...C.codeComptes(c.code)))) : null, essai(population(c.code))]);
+    const [v, k, p, eau, gares, risq] = await Promise.all([/^(57|67|68|976)/.test(c.code) ? null : essai(lire(S.ventes(c.code), { duree: 7 * JOUR })), jeu ? essai(lire(S.comptes(jeu, ...C.codeComptes(c.code)))) : null, essai(population(c.code)), essai(lire(S.eau(c.code, new Date(Date.now() - 365 * JOUR).toLocaleDateString('sv-SE')), { duree: JOUR })), essai(centreDe(c.code).then(p => lire(S.gares(p.la, p.lo, 40)).then(g => ({ p, L: g.donnees.results || [] })))), essai(lire(S.risques(c.code)))]), O = eau && C.lireEau(eau.donnees.data || []), G = gares?.L.filter(g => g.position_geographique).map(g => ({ nom: g.nom, d: C.distance(gares.p.la, gares.p.lo, g.position_geographique.lat, g.position_geographique.lon) })).sort((x, y) => x.d - y.d)[0], Q = risq && lireRisques({ liste: risq.donnees }).risques.filter(r => r.fort).map(r => r.nom.toLowerCase());
     const V = C.lireVentes(v?.donnees.data?.[0]), K = C.lireComptes(k?.donnees.results?.[0]), vieux = p?.find(x => x.an === 1999);
-    return { Habitants: nombre(c.population || 0), 'Depuis 1999': vieux?.n ? (x => (x > 0 ? '+' : '') + x + ' %')(Math.round((p.at(-1).n / vieux.n - 1) * 100)) : '–', 'Habitants par km²': nombre(Math.round((c.population || 0) / Math.max(.01, c.surface / 100))), 'Maison, le m²': euro(V?.maison?.prix), 'Appartement, le m²': euro(V?.appartement?.prix), ...Object.fromEntries((K?.lignes || []).map(l => [l.nom + ', par habitant', euro(l.ici)])), 'Taxe foncière, taux communal': K?.taxe == null ? '–' : nombre(K.taxe) + ' %' };
+    return { Habitants: nombre(c.population || 0), 'Depuis 1999': vieux?.n ? (x => (x > 0 ? '+' : '') + x + ' %')(Math.round((p.at(-1).n / vieux.n - 1) * 100)) : '–', 'Habitants par km²': nombre(Math.round((c.population || 0) / Math.max(.01, c.surface / 100))), 'Maison, le m²': euro(V?.maison?.prix), 'Appartement, le m²': euro(V?.appartement?.prix), ...Object.fromEntries((K?.lignes || []).map(l => [l.nom + ', par habitant', euro(l.ici)])), 'Taxe foncière, taux communal': K?.taxe == null ? '–' : nombre(K.taxe) + ' %', 'Eau du robinet': O?.controles ? O.mauvais ? `${O.mauvais} contrôle${O.mauvais > 1 ? 's' : ''} sur ${O.controles} hors limites` : 'conforme' : '–', 'Gare la plus proche': G ? `${esc(G.nom)}, ${enKm(G.d)}` : '–', 'Risques naturels': Q ? Q.length ? C.majuscule(Q.join(', ')) : 'aucun majeur' : '–' };
   };
-  const [x, y] = await Promise.all([lireUne(a), lireUne(b)]), cles = [...new Set([...Object.keys(x), ...Object.keys(y)])];
-  return `<div class="tableau"><table><thead><tr><th></th><th scope="col">${esc(a.nom)}</th><th scope="col">${esc(b.nom)}</th></tr></thead><tbody>${cles.map(k => `<tr><th scope="row">${k}</th><td>${x[k] ?? '–'}</td><td>${y[k] ?? '–'}</td></tr>`).join('')}</tbody></table></div>`;
+  const X = await Promise.all(T.map(lireUne)), cles = [...new Set(X.flatMap(x => Object.keys(x)))];
+  return `<div class="tableau" style="--n:${T.length}"><table class="communes"><thead><tr><th></th>${T.map(c => `<th scope="col">${esc(c.nom)}</th>`).join('')}</tr></thead><tbody>${cles.map(k => `<tr><th scope="row">${k}</th>${X.map(x => `<td>${x[k] ?? '–'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
