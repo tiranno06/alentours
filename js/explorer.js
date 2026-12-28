@@ -28,6 +28,7 @@ function preparer() {
     carte.attributionControl.setPrefix('');
     points = L.layerGroup().addTo(carte);
     carte.on('moveend', () => { $('chercher-ici').hidden = !E.endroit || E.quoi === 'carnet' || L.latLng(E.endroit.la, E.endroit.lo).distanceTo(carte.getCenter()) < E.km * 700; });
+    carte.on('zoomend', () => { if (Vue.mode !== 'relief') peindrePoints(visibles()); });
     new ResizeObserver(() => carte.invalidateSize()).observe($('carte'));
     try { for (const x of await R.lireCarnet()) E.carnet[x.id] = x; if (!Object.keys(E.carnet).length) await retrouver(); else confier(E.carnet); } catch { $('alerte').textContent = 'Cet appareil n’autorise pas l’enregistrement : tes visites et tes notes ne seront pas gardées.'; }
     $('ouvrir-carnet').hidden = !Object.keys(E.carnet).length; $('ouvrir-carnet').lastChild.textContent = enLieux(Object.keys(E.carnet).length);
@@ -153,21 +154,32 @@ function peindre() {
   $('liste').innerHTML = V.slice(0, E.limite).map(x => `<li><button type="button" data-lieu="${esc(x.id)}"><i style="background:${couleur(x)}"></i><span><b>${esc(nomDe(x))}</b><small>${esc(sousTitre(x))}${x.distance == null ? '' : ', à ' + C.enKm(x.distance)}</small></span>${statut(x) ? `<em class="${statut(x)}">${statut(x) === 'visite' ? 'Visité' : 'À voir'}</em>` : ''}</button></li>`).join('');
   $('plus').hidden = V.length <= E.limite; $('plus').textContent = `Afficher la suite (${V.length - E.limite})`;
   $('sauvegarde').hidden = E.quoi !== 'carnet'; $('ordre').hidden = E.quoi === 'carnet';
-  if (Vue.mode === 'relief') return;
+  if (Vue.mode !== 'relief') peindrePoints(V);
+}
+function peindrePoints(V) {
   points.clearLayers(); if (rond) { rond.remove(); rond = null; }
   if (E.endroit && E.quoi !== 'carnet') rond = L.circle([E.endroit.la, E.endroit.lo], { radius: E.km * 1000, color: '#07090b', weight: 2, dashArray: '10 7', fill: false, interactive: false }).addTo(carte);
-  for (const x of [...V].reverse()) {
+  for (const x of regrouper(V).reverse()) {
+    if (x.groupe) { L.marker([x.la, x.lo], { icon: L.divIcon({ className: 'groupe', html: String(x.groupe), iconSize: [36, 36] }), keyboard: false }).bindTooltip(enLieux(x.groupe)).on('click', () => carte.setView([x.la, x.lo], Math.min(19, carte.getZoom() + 2))).addTo(points); continue; }
     const s = statut(x);
     L.circleMarker([x.la, x.lo], { radius: s ? 9 : 6, color: s === 'visite' ? '#07090b' : s ? '#ffd23f' : '#fff', weight: s ? 3.5 : 1.5, fillColor: couleur(x), fillOpacity: 1 })
       .bindTooltip(esc(nomDe(x))).on('click', () => ouvrir(x.id)).addTo(points);
   }
 }
 
+// Sur la carte à plat, les points qui se toucheraient sont réunis en un seul rond avec leur nombre. Ceux du carnet restent toujours visibles.
+function regrouper(V) {
+  if (carte.getZoom() >= 15) return [...V]; const K = new Map(), R2 = [];
+  for (const x of V) { if (statut(x)) { R2.push(x); continue; } const p = carte.project([x.la, x.lo]), k = Math.floor(p.x / 46) + '/' + Math.floor(p.y / 46); K.has(k) ? K.get(k).push(x) : K.set(k, [x]); }
+  for (const G of K.values()) if (G.length < 4) R2.push(...G); else R2.push({ groupe: G.length, la: G.reduce((s, x) => s + x.la, 0) / G.length, lo: G.reduce((s, x) => s + x.lo, 0) / G.length });
+  return R2;
+}
+
 // Dans la vue en relief : un point par lieu, et une étiquette pour les plus connus.
 let montres = '';
 const rang = x => x.distance / 1000 - C.interet(x);
 function montrerLieux(V) {
-  if (!Vue.scene || !E.endroit) return; const L2 = V.filter(x => C.distance(E.endroit.la, E.endroit.lo, x.la, x.lo) < E.km * 1200), cle = L2.map(x => x.id).join() + E.endroit.la;
+  if (!Vue.scene || !E.endroit) return; const tous = V.filter(x => C.distance(E.endroit.la, E.endroit.lo, x.la, x.lo) < E.km * 1200), L2 = tous.length > 180 ? [...tous].sort((a, b) => (statut(b) ? 9 : 0) + (b.famille === 'pratique' ? 9 : 0) - (statut(a) ? 9 : 0) - (a.famille === 'pratique' ? 9 : 0) || rang(a) - rang(b)).slice(0, 180) : tous /* au-delà, les points se couvrent */, cle = L2.map(x => x.id).join() + E.endroit.la;
   if (cle === montres && !E.attente) { if (Vue.scene.nbLieux() === L2.length) return; } montres = cle;
   const noms = [...L2].filter(x => x.nom).sort((a, b) => rang(a) - rang(b)).slice(0, 14).map(x => x.id);
   Vue.scene.lieux(L2.map(x => ({ id: x.id, la: x.la, lo: x.lo, nom: nomDe(x), couleur: couleur(x) })), noms);
@@ -343,6 +355,7 @@ addEventListener('lecture-finie', taire);
 let minuterieNote, noteEnAttente = null;
 function enregistrerNote() { clearTimeout(minuterieNote); const n = noteEnAttente; noteEnAttente = null; if (n) ecrire(n.id, { note: n.texte }); }
 $('note').addEventListener('input', () => { noteEnAttente = { id: E.ouvert, texte: $('note').value.trim() }; clearTimeout(minuterieNote); minuterieNote = setTimeout(enregistrerNote, 600); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) enregistrerNote(); }); // l'application est quittée en pleine frappe
 $('date').addEventListener('change', e => ecrire(E.ouvert, { date: e.target.value }));
 $('ajout-photo').addEventListener('change', async e => {
   const F = [...e.target.files], id = E.ouvert; e.target.value = ''; const P = []; let ratees = 0;

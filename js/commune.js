@@ -2,7 +2,7 @@
 import * as C from './calculs.js';
 import * as S from './sources.js';
 import { lire, JOUR } from './reseau.js';
-import { VIE, comparer, avecHabitants } from './vie.js';
+import { VIE, comparer, avecHabitants, population } from './vie.js';
 
 const { esc } = C, $ = id => document.getElementById(id);
 const euros = n => Math.round(n).toLocaleString('fr-FR') + ' €', nombre = n => n.toLocaleString('fr-FR');
@@ -27,15 +27,33 @@ async function charger() {
   document.dispatchEvent(new CustomEvent('commune-connue', { detail: c.nom }));
   const km2 = c.surface / 100;
   $('commune-chiffres').textContent = [c.population ? nombre(c.population) + (c.population > 1 ? ' habitants' : ' habitant') : '', km2 ? nombre(Math.round(km2 * 10) / 10) + ' km²' : '', c.population && km2 ? nombre(Math.round(c.population / km2)) + ' habitants par km²' : ''].filter(Boolean).join(', ') + '.';
-  ici = { ...ici, commune: c }; for (const k of Object.keys(PARTIES)) lancer(k, moi);
+  ici = { ...ici, commune: c }; resumer(moi); for (const k of Object.keys(PARTIES)) lancer(k, moi);
   faites.clear(); document.querySelectorAll('#vie details').forEach(d => { poser(d.dataset.vie, '<p class="doux">Lecture…</p>'); if (d.open) ouvrirVie(d); });
 }
-function vider(texte) { $('commune-chiffres').innerHTML = texte; for (const k of ['eau', 'ventes', 'comptes', 'risques']) poser(k, '<p class="doux">Rien à afficher.</p>'); }
+function vider(texte) { $('c-resume').innerHTML = ''; $('commune-chiffres').innerHTML = texte; for (const k of ['eau', 'ventes', 'comptes', 'risques']) poser(k, '<p class="doux">Rien à afficher.</p>'); }
 async function lancer(k, moi) {
   const [nom, f] = PARTIES[k] || VIE[k].slice(1); let html;
   try { html = await f(ici.commune, ici); } catch { html = panne(nom, k); }
   if (moi === demande) poser(k, html);
 }
+
+// L'essentiel en un coup d'œil : chaque case mène à sa rubrique. Les lectures sont celles des rubriques, faites une seule fois.
+const RESUME = {
+  eau: ['Eau du robinet', async c => { const E = C.lireEau((await lire(S.eau(c.code, new Date(Date.now() - 365 * JOUR).toLocaleDateString('sv-SE')), { duree: JOUR })).donnees.data || []); return !E.controles ? ['Inconnue', 'aucun contrôle publié'] : E.mauvais ? [`${E.mauvais} sur ${E.controles}`, 'contrôles hors limites', 1] : ['Conforme', E.controles > 1 ? `aux ${E.controles} contrôles` : 'au seul contrôle']; }],
+  ventes: ['Logement', async c => { if (/^(57|67|68|976)/.test(c.code)) return ['Inconnu', 'non publié ici']; const v = C.lireVentes((await lire(S.ventes(c.code), { duree: 7 * JOUR })).donnees.data?.[0]), b = [v?.maison, v?.appartement].filter(Boolean).sort((a, b) => b.ventes - a.ventes)[0]; return b ? [euros(b.prix), b === v.maison ? 'le m² d’une maison' : 'le m² d’un appartement'] : ['Inconnu', 'aucune vente publiée']; }],
+  comptes: ['Taxe foncière', async c => { const jeu = C.dernierJeu((await lire(S.listeComptes, { duree: 30 * JOUR })).donnees.results.map(x => x.dataset_id)), K = C.lireComptes((await lire(S.comptes(jeu, ...C.codeComptes(c.code)), { duree: 30 * JOUR })).donnees.results?.[0]); return K?.taxe == null ? ['Inconnue', ''] : [nombre(K.taxe) + ' %', K.taxeMoyenne && K.taxeMoyenne !== K.taxe ? `moyenne : ${nombre(K.taxeMoyenne)} %` : 'taux de la commune']; }],
+  habitants: ['Habitants', async c => { const P = await population(c.code), a = P?.find(x => x.an === 1999)?.n, z = P?.at(-1)?.n; if (!a || !z) return [nombre(c.population || 0), '']; const e = Math.round((z / a - 1) * 100); return [(e > 0 ? '+' : e < 0 ? '−' : '') + Math.abs(e) + ' %', 'depuis 1999']; }],
+  secheresse: ['Restrictions d’eau', async (c, i) => { let Z; try { Z = (await lire(S.secheresse(i.la, i.lo, c.code), { duree: JOUR / 2 })).donnees; } catch (e) { if (!/404/.test(e.message)) throw e; } const R = C.lireSecheresse(Z); return R ? [{ vigilance: 'Vigilance', alerte: 'Alerte', alerte_renforcee: 'Renforcées', crise: 'Crise' }[R.niveau], 'voir les règles', R.niveau !== 'vigilance'] : ['Aucune', 'en ce moment']; }],
+};
+function resumer(moi) {
+  $('c-resume').innerHTML = Object.entries(RESUME).map(([k, [nom]]) => `<button type="button" data-vers="${k}"><small>${nom}</small><b>…</b><small></small></button>`).join('') + '<button type="button" data-vers="vie"><small>Et aussi</small><b>La vie ici</b><small>écoles, services, élus…</small></button>';
+  for (const [k, [, f]] of Object.entries(RESUME)) f(ici.commune, ici).catch(() => ['–', 'source injoignable']).then(([v, d, alerte]) => { const b = moi === demande && document.querySelector(`#c-resume [data-vers=${k}]`); if (!b) return; b.children[1].textContent = v; b.children[2].textContent = d; b.classList.toggle('attention', !!alerte); });
+}
+$('c-resume').addEventListener('click', e => {
+  const k = e.target.closest('[data-vers]')?.dataset.vers; if (!k) return; const d = document.querySelector(`#vie [data-vie=${k}]`), z = d || (k === 'vie' ? $('vie').previousElementSibling : $('c-' + k).previousElementSibling); if (d) d.open = true;
+  const aller = () => z.scrollIntoView({ block: 'start' }), zone = z.closest('.defile'); let libre = true; aller(); // les rubriques du dessus se remplissent encore : on se recale, sauf si la personne a repris la main
+  for (const g of ['wheel', 'touchstart']) zone.addEventListener(g, () => { libre = false; }, { once: true, passive: true }); for (const t of [500, 1200, 2500]) setTimeout(() => { if (libre) aller(); }, t);
+});
 
 // Les rubriques repliées ne demandent leurs données qu'à l'ouverture.
 const faites = new Set();

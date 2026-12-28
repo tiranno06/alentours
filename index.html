@@ -53,6 +53,7 @@
       <p id="application" hidden><a class="bouton" href="application/alentours.apk" download>Installer l’application Android</a></p>
     </section>
     <section id="vue-explorer" aria-label="Explorer" hidden>
+      <div id="aide" class="bientot" hidden></div>
       <h1 data-titre>Que se cache-t-il près d’ici ?</h1>
       <div id="sortie" hidden></div>
       <div id="actions" class="puces" hidden><button type="button" data-action="boucle">Balade surprise</button><button type="button" data-action="route">Voir sur ma route</button><button type="button" data-action="surprise">Emmène-moi ailleurs</button><button type="button" data-action="gpx">Ouvrir un tracé GPX</button></div><input type="file" id="fichier-gpx" hidden>
@@ -81,6 +82,7 @@
     <section id="vue-commune" aria-label="Ma commune" hidden>
       <h1 id="commune-nom">Ta commune à la loupe</h1>
       <p id="commune-chiffres" role="status"></p>
+      <div id="c-resume" class="tuiles"></div>
       <h2>L’eau du robinet</h2><div class="bloc" id="c-eau"></div>
       <h2>Le prix des logements</h2><div class="bloc" id="c-ventes"></div>
       <h2>Les comptes de la mairie</h2><div class="bloc" id="c-comptes"></div>
@@ -116,6 +118,7 @@
       <form id="t-meteo-form"><label>Date <input type="date" id="t-date" min="1940-01-01"></label> <button type="submit">Voir</button></form>
       <div class="bloc" id="t-meteo" role="status"></div>
     </section>
+    <p class="bas"><button type="button" id="ouvrir-reglages">Réglages</button></p>
     <footer>Sources : IGN, NASA (la Terre), ministère de la Culture (base Mérimée), Wikidata, Wikipédia, Wikimedia Commons, institut météorologique norvégien (MET Norway), Hub’Eau, data.gouv.fr, ministère de l’Économie, iNaturalist, NOAA (aurores), CSEM (séismes), Where the ISS at, Open-Meteo, Insee, ministère de l’Intérieur, Éducation nationale, VigiEau, Habitants.fr, contributeurs OpenStreetMap. Lune : Gregory H. Revera, CC BY-SA 3.0. Étoiles : d3-celestial. Seul l’endroit cherché leur est envoyé.</footer>
   </div>
 </main>
@@ -136,6 +139,7 @@
     <p id="fiche-alerte" class="panne" role="alert"></p>
   </section>
 </dialog>
+<dialog id="reglages" aria-labelledby="reglages-titre"></dialog>
 <dialog id="viseur" aria-label="Le ciel au-dessus de toi"><canvas></canvas><p></p><button type="button">Fermer</button></dialog>
 <script type="module" src="js/app.js"></script>
 </body>

@@ -1,6 +1,6 @@
 // Ce que l'on voit derrière le texte : la vue en relief (scene.js), ou la carte à plat si l'appareil n'affiche pas la 3D.
 import { creer } from './scene.js';
-const $ = id => document.getElementById(id), etroit = matchMedia('(max-width: 760px)');
+const $ = id => document.getElementById(id), etroit = matchMedia('(max-width: 760px) and (min-height: 481px)');
 const annoncer = (nom, detail) => document.dispatchEvent(new CustomEvent(nom, { detail }));
 export const V = { scene: null, mode: 'plan' };
 let ambiance = 'explorer', en_route = 0;

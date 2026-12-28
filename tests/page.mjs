@@ -74,8 +74,8 @@ const ESSAIS = {
       assert.match(await p.textContent('#sortie'), /Le bon jour pour sortir.*Une idée/s); assert.ok(await dansLaPage(p), 'la page dépasse');
       assert.equal(await p.evaluate(() => window.pirate), undefined);
       await p.click('#sortie [data-lieu]', { timeout: 3000 }); await p.click('.fermer'); // la carte ne recouvre pas l'idée de sortie
-      await p.click('#liste >> text=Château Test'); await p.waitForSelector('text=Histoire du château.'); assert.match(await p.textContent('#histoire'), /15e siècle/);
-      await p.click('[data-statut=visite]'); await p.fill('#note', 'Belle tour'); await p.click('.fermer');
+      await p.click('#aide button'); assert.ok(await p.isHidden('#aide')); await p.click('#liste >> text=Château Test'); await p.waitForSelector('text=Histoire du château.'); assert.match(await p.textContent('#histoire'), /15e siècle/);
+      await p.click('[data-statut=visite]'); await p.fill('#note', 'Belle tour'); await p.click('.fermer'); await p.waitForFunction(() => new Promise(ok => { const d = indexedDB.open('alentours'); d.onsuccess = () => { d.result.transaction('carnet').objectStore('carnet').getAll().onsuccess = e => { d.result.close(); ok(e.target.result[0]?.note === 'Belle tour'); }; }; }));
       await p.waitForSelector('#liste em.visite'); await p.waitForFunction(() => !document.querySelector('#sortie').textContent.includes('Château Test'));
       await p.reload(); await etat('3 lieux'); // le carnet survit, même vu depuis une autre ville
       await aller('Beta'); await etat('1 lieu à 10 km autour de Beta'); await p.click('[data-quoi=carnet]');
@@ -157,7 +157,7 @@ const ESSAIS = {
     const { p, erreurs, aller } = await ouvrir(TEL, { sans3D: true }); await aller('Alpha'); await p.click('nav a[href="#ciel"]');
     await p.waitForSelector('text=Beau ciel ce soir'); await p.waitForSelector('text=Chance réelle'); await p.waitForSelector('#n-sombre:has-text("Ici : ciel")'); await p.waitForSelector('text=Rouge-gorge <b>'); await p.waitForSelector('text=1 séisme à moins'); assert.match(await p.textContent('#n-calendrier'), /Pleine lune/); assert.match(await p.textContent('#n-station'), /passage|ne répond pas/i); assert.ok(await dansLaPage(p));
     await p.click('[data-groupe=Champignons]'); assert.doesNotMatch(await p.textContent('#n-especes'), /Rouge-gorge/);
-    await p.click('#viser-ciel'); await p.waitForSelector('#viseur[open]'); await p.waitForTimeout(500); assert.ok(await p.$eval('#viseur canvas', c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] > 120; return n > 200; }), 'aucune étoile dessinée'); await p.click('#viseur button');
+    await p.click('#viser-ciel'); await p.waitForSelector('#viseur[open]'); await p.waitForFunction(() => { const c = document.querySelector('#viseur canvas'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] > 120; return n > 200; }, null, { polling: 200 }); await p.click('#viseur button');
     await p.click('nav a[href="#temps"]'); await p.waitForSelector('text=construite avant 1880'); await p.waitForSelector('#t-faits:has-text("Événements ayant")'); await p.waitForSelector('#t-change:has-text("Champs et prés")'); await p.fill('#t-date', '1990-07-14'); await p.click('#t-meteo-form button'); await p.waitForSelector('text=Il faisait beau, et très chaud'); assert.ok(await dansLaPage(p)); assert.deepEqual(erreurs, []);
     const b = await ouvrir(PC, { sans3D: true, panneMeteo: true, panneCiel: true, quota: true }); await b.aller('Alpha'); await b.p.click('nav a[href="#ciel"]'); await b.p.waitForSelector('text=La météo ne répond pas : regarde'); await b.p.waitForSelector('text=La NOAA ne répond pas'); await b.p.waitForSelector('text=Le suivi de la station ne répond pas'); await b.p.waitForSelector('text=1 séisme à moins');
     await b.p.click('nav a[href="#temps"]'); await b.p.fill('#t-date', '1990-07-14'); await b.p.click('#t-meteo-form button'); await b.p.waitForSelector('text=Réessaie demain'); assert.deepEqual(b.erreurs, []);
@@ -175,6 +175,12 @@ const ESSAIS = {
     assert.doesNotMatch(await p.evaluate(() => localStorage.getItem('__carnet')), /data:image/);
     await p.goto('about:blank'); await p.goto(SITE + 'icone.svg'); await p.evaluate(() => new Promise((ok, ko) => { const d = indexedDB.deleteDatabase('alentours'); d.onsuccess = ok; d.onerror = d.onblocked = ko; }));
     await p.goto(SITE); await p.waitForFunction(() => document.getElementById('alerte').textContent.includes('Ton carnet est revenu : 1 lieu.')); await p.waitForSelector('#liste em.visite'); await p.click('#liste >> text=Château Test'); await p.waitForSelector('#photos img'); assert.deepEqual(erreurs, []);
+  },
+  async 'réglages, téléphone couché et résumé de la commune'() {
+    const { p, erreurs, aller, etat } = await ouvrir({ viewport: { width: 740, height: 340 }, isMobile: true, hasTouch: true }, { sans3D: true }); assert.ok(await dansLaPage(p)); await aller('Alpha'); await etat('3 lieux'); assert.ok(await dansLaPage(p));
+    const h = await p.$eval('#panneau', x => x.getBoundingClientRect().height); assert.ok(h > 250, 'panneau trop petit : ' + h);
+    await p.$eval('#ouvrir-reglages', x => x.click()); await p.selectOption('#r-texte', '130'); assert.equal(await p.evaluate(() => getComputedStyle(document.documentElement).fontSize), '20.8px'); assert.ok(await dansLaPage(p)); await p.waitForSelector('text=Alentours occupe'); await p.selectOption('#r-texte', '100'); await p.click('#reglages .fermer');
+    await p.click('nav a[href="#commune"]'); await p.waitForFunction(() => /Conforme/.test(document.querySelector('[data-vers=eau]')?.textContent) && /1.500 €/.test(document.querySelector('[data-vers=ventes]').textContent)); await p.click('[data-vers=habitants]'); await p.waitForSelector('[data-vie=habitants][open]'); assert.deepEqual(erreurs, []);
   },
   async 'ville inconnue'() { const { p, aller } = await ouvrir(TEL); await aller('Zzzzz'); await p.waitForSelector('text=Aucun endroit trouvé'); },
 };

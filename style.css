@@ -14,7 +14,7 @@ button, .bouton { display: inline-block; min-height: 44px; padding: .5rem 1rem; 
 button:hover, .bouton:hover { background: #2b333a; } button:active { transform: scale(.97); }
 :focus-visible, .bouton:focus-within { outline: 3px solid #fff; outline-offset: 2px; }
 [aria-pressed=true], [aria-pressed=true]:hover { background: #fff; color: #07090b; }
-.lien, .petit, .lien:hover, .petit:hover { display: inline; min-height: 0; padding: .3rem 0; border: 0; background: none; text-decoration: underline; text-align: left; } .petit { font-weight: 500; margin-left: .3rem; }
+.lien, .petit, .lien:hover, .petit:hover { display: inline; min-height: 0; padding: .55rem 0; border: 0; background: none; text-decoration: underline; text-align: left; } .petit { font-weight: 500; margin-left: .3rem; }
 .doux, small { color: var(--doux); } .panne { color: #ff9aa6; font-weight: 700; }
 .cache, #ajout-photo { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; opacity: 0; overflow: hidden; }
 
@@ -102,7 +102,7 @@ textarea, #date { display: block; width: 100%; padding: .6rem .8rem; border: 1px
 
 @media (max-width: 1240px) { #espace { width: auto; } header { padding-right: 330px; } }
 @media (max-width: 900px) and (min-width: 761px) { .vues { top: calc(var(--marge) * 2 + 46px); } header { padding-right: var(--marge); } #panneau, dialog { width: 340px; } }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (min-height: 481px) {
   header { gap: .6rem; padding: var(--marge); } #espace { flex: none; font-size: 1.15rem; } #recherche { flex: 1; } #ici { width: 46px; justify-content: center; padding: 0; } #ici span { display: none; } #q { padding: 0 .9rem; }
   .vues { top: 70px; right: var(--marge); } .vues button { padding: .3rem .7rem; font-size: .82rem; } #message { top: 122px; left: 50%; } .gestes [data-zoom] { display: none; } #passer { flex: none; }
   nav { bottom: max(var(--marge), env(safe-area-inset-bottom)); } nav a { font-size: .8rem; }
@@ -153,6 +153,20 @@ summary { display: flex; align-items: center; justify-content: space-between; mi
 .rue figure { padding: 0; margin: 0 0 .9rem; } .rue img { display: block; width: 100%; height: auto; min-height: 120px; border-radius: 14px; background: #1b2126; } .rue figcaption { margin: 0; padding: .3rem 0 0; font-size: .82rem; color: var(--doux); }
 #manette { position: fixed; z-index: 12; right: var(--marge); bottom: calc(var(--marge) + 10px); display: grid; grid-template: '. h .' 'g b d' / 58px 58px 58px; gap: 6px; } #manette button { height: 58px; padding: 0; border-radius: 18px; background: var(--verre); touch-action: none; user-select: none; -webkit-user-select: none; } #manette [data-k=h] { grid-area: h; } #manette [data-k=g] { grid-area: g; } #manette [data-k=b] { grid-area: b; } #manette [data-k=d] { grid-area: d; }
 @media (max-width: 900px) and (min-width: 761px) { #outil { width: 340px; } }
-@media (max-width: 760px) { #outil { top: auto; right: var(--marge); width: auto; bottom: max(var(--marge), env(safe-area-inset-bottom)); max-height: 46dvh; border-radius: 22px; padding: 1rem; } #manette { bottom: calc(46dvh + 22px); } }
+@media (max-width: 760px) and (min-height: 481px) { #outil { top: auto; right: var(--marge); width: auto; bottom: max(var(--marge), env(safe-area-inset-bottom)); max-height: 46dvh; border-radius: 22px; padding: 1rem; } #manette { bottom: calc(46dvh + 22px); } }
 #t-change .barres small { display: block; font-weight: 500; }
-@media (max-width: 760px) { body[data-panneau=grand]:not(.accueil) .vues { opacity: 0; visibility: hidden; } }
+@media (max-width: 760px) and (min-height: 481px) { body[data-panneau=grand]:not(.accueil) .vues { opacity: 0; visibility: hidden; } }
+
+/* résumé de la commune, réglages, aide, points réunis */
+.tuiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: .45rem; margin-bottom: 1rem; } .tuiles button { padding: .6rem .75rem; border-radius: 16px; text-align: left; background: #ffffff14; border-color: transparent; line-height: 1.25; } .tuiles b, .tuiles small { display: block; overflow-wrap: anywhere; } .tuiles b { font-size: 1.12rem; letter-spacing: -.02em; } .tuiles small { font-weight: 500; font-size: .78rem; } .tuiles .attention { background: var(--jaune); color: #07090b; } .tuiles .attention small { color: inherit; }
+#vue-commune h2, #vie details { scroll-margin-top: .5rem; }
+#reglages label { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: .6rem; } #reglages h2 { padding-top: 1.3rem; font-size: 1.5rem; margin-top: 0; } #aide { margin-bottom: 1.2rem; } #aide h2 { margin-top: 0; } #aide ol { margin: 0 0 .8rem; padding-left: 1.2rem; } #aide li { margin-bottom: .4rem; } #aide p { margin: 0; } .bas { margin: 1.4rem 0 0; } .accueil .bas { margin: 0 0 .8rem; }
+.groupe { display: grid; place-items: center; border-radius: 50%; background: #07090b; color: #fff; border: 2px solid #fff; font-weight: 800; font-size: .85rem; }
+.a-plat:not(.accueil) #espace { background: var(--verre); border-radius: 23px; min-height: 46px; padding: 0 .9rem; width: auto; }
+.lignes a, .source a, .bloc p > a:not(.bouton) { display: inline-block; padding: .55rem 0; } .lignes b a { padding: .2rem 0; }
+@media (max-height: 480px) { /* téléphone couché : le texte à gauche sur toute la hauteur, les onglets à droite */
+  :root { --marge: 8px; } header { padding-right: var(--marge); } #espace { font-size: 1.1rem; width: auto; } #recherche { flex: 1; } #ici span { display: none; }
+  #panneau, dialog, #outil { width: min(360px, 48vw); top: 62px; bottom: var(--marge); max-height: none; border-radius: 20px; } dialog { inset: 62px auto var(--marge) var(--marge); } nav { left: calc(min(360px, 48vw) + 16px); right: var(--marge); width: auto; } nav a { font-size: .76rem; min-height: 44px; }
+  .vues { top: 62px; } .vues button { padding: .3rem .7rem; font-size: .8rem; } .gestes { display: none !important; } .defile { padding: 1rem; } h1 { font-size: 1.35rem; } #message { top: 62px; left: 70%; } #chercher-ici { bottom: 62px; }
+  .accueil #panneau { top: 62px; bottom: 62px; width: auto; right: var(--marge); overflow: hidden; } .accueil .defile { overflow-y: auto; } .accueil nav { left: var(--marge); } .accueil h1 { font-size: 1.6rem; }
+}

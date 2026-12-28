@@ -9,6 +9,7 @@ import * as ciel from './ciel.js';
 import * as temps from './temps.js';
 import { fermerOutil } from './outils3d.js';
 import { brancher as brancherTelephone } from './telephone.js';
+import './preferences.js';
 import { dire, voyager, versEspace, changerAmbiance, mesurer } from './vue.js';
 
 const $ = id => document.getElementById(id);

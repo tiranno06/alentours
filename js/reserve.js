@@ -19,6 +19,7 @@ async function faire(table, mode, action) {
 // Une copie est un confort : son échec ne doit jamais bloquer une recherche.
 export const lireCopie = url => faire('copies', 'readonly', s => s.get(url)).catch(() => null);
 export const garderCopie = (url, donnees) => faire('copies', 'readwrite', s => s.put({ url, quand: Date.now(), donnees })).catch(() => {});
+export const viderCopies = () => faire('copies', 'readwrite', s => s.clear()).catch(() => {});
 export async function nettoyerCopies(jours = 60) {
   const limite = Date.now() - jours * 864e5;
   await faire('copies', 'readwrite', s => { s.openCursor().onsuccess = e => { const c = e.target.result; if (c) { if (c.value.quand < limite) c.delete(); c.continue(); } }; }).catch(() => {});
