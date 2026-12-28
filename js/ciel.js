@@ -6,7 +6,7 @@ import * as N from './astre.js';
 import { points } from './points.js';
 
 const { esc } = C, $ = id => document.getElementById(id), PARTIES = ['soir', 'planetes', 'station', 'aurores', 'sombre', 'mer', 'calendrier', 'especes', 'seismes'];
-const heure = d => d.toLocaleTimeString('fr-FR', { hour: 'numeric', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ').replace(/ h 00$/, ' h');
+const heure = d => { const [h, m] = d.toLocaleTimeString('fr-FR', { hour: 'numeric', minute: '2-digit', timeZone: 'Europe/Paris' }).split(':'); return C.enHeure(+h, m === '00' ? null : m); };
 const enJour = (d, o = { weekday: 'long', day: 'numeric', month: 'long' }) => d.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', ...o }).replace(/(^| )1 /, '$11er ');
 const poser = (k, html) => { $('n-' + k).innerHTML = html; }, panne = (nom, k) => `<p class="panne">${nom} ne répond pas. <button type="button" class="lien" data-refaire="${k}">Réessayer</button></p>`;
 let ici = null, vu = '', demande = 0, astronomie = null, groupe = '', especes = [];
@@ -32,8 +32,8 @@ let communes = null;
 const FAIRE = {
   async sombre() {
     communes ||= fetch('donnees/communes.json').then(r => { if (!r.ok) throw new Error('communes'); return r.json(); }).catch(e => { communes = null; throw e; });
-    const [V, P] = await Promise.all([communes, points(ici.la, ici.lo, 45)]), R = C.endroitsSombres(V, P.filter(p => ['vue', 'pique', 'parking', 'cascade'].includes(p.sorte)), ici.la, ici.lo);
-    return `<p>Ici : <b>${C.motLueur(R.ici)}</b>.</p>${R.endroits.length ? `<ul class="lignes">${R.endroits.map(x => `<li><b>${esc(x.nom || C.POINTS[x.sorte][0])}</b><span>${C.majuscule(C.motLueur(x.lueur))}, à ${C.enKm(x.distance)}. ${x.nom ? C.POINTS[x.sorte][0] + '. ' : ''}<a href="https://www.google.com/maps/dir/?api=1&destination=${x.la},${x.lo}" target="_blank" rel="noopener">Itinéraire</a></span></li>`).join('')}</ul>` : '<p>Aucun endroit accessible connu n’est nettement plus sombre à moins de 45 km.</p>'}<p class="source">Estimation d’après la population des communes et leur distance : un lampadaire tout proche ou une forêt n’y sont pas. Vérifie de jour que l’endroit est accessible. Sources : geo.api.gouv.fr, contributeurs OpenStreetMap.</p>`;
+    const [V, P] = await Promise.all([communes, points(ici.la, ici.lo, 45)]), noir = l => l < .1, R = C.endroitsSombres(V, P.filter(p => ['vue', 'pique', 'parking'].includes(p.sorte)), ici.la, ici.lo);
+    return `<p>Ici : <b>${C.motLueur(R.ici)}</b>.</p>${R.endroits.length && !noir(R.ici) ? `<ul class="lignes">${R.endroits.map(x => `<li><b>${esc(x.nom || C.POINTS[x.sorte][0])}</b><span>${C.majuscule(C.motLueur(x.lueur))}, à ${C.enKm(x.distance)}. ${x.nom ? C.POINTS[x.sorte][0] + '. ' : ''}<a href="https://www.google.com/maps/dir/?api=1&destination=${x.la},${x.lo}" target="_blank" rel="noopener">Itinéraire</a></span></li>`).join('')}</ul>` : noir(R.ici) ? '<p>Tu ne trouveras guère mieux : regarde le ciel d’ici, loin des lampadaires.</p>' : '<p>Aucun endroit accessible connu n’est nettement plus sombre à moins de 45 km.</p>'}<p class="source">Estimation d’après la population des communes et leur distance : un lampadaire tout proche ou une forêt n’y sont pas. Vérifie de jour que l’endroit est accessible. Sources : geo.api.gouv.fr, contributeurs OpenStreetMap.</p>`;
   },
   async soir(A, q) {
     const n = N.nuit(A, ici.la, ici.lo, q), L = N.lune(A, n, n.debut); let note = null, sans = '';

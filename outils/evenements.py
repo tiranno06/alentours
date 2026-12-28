@@ -8,12 +8,12 @@ import json, pathlib, sys, time, urllib.error, urllib.parse, urllib.request
 ICI = pathlib.Path(__file__).resolve().parent.parent / 'donnees'
 SORTES = {'Q178561': 'Bataille', 'Q188055': 'Siège', 'Q1261499': 'Bataille navale', 'Q18493502': '', 'Q3199915': 'Massacre', 'Q124757': 'Émeute', 'Q8065': 'Catastrophe naturelle', 'Q744913': 'Accident d’avion', 'Q1078765': 'Accident de train', 'Q131569': 'Traité', 'Q891854': 'Attentat', 'Q168983': 'Incendie', 'Q8068': 'Inondation', 'Q7944': 'Séisme', 'Q645883': 'Opération militaire', 'Q3839081': 'Catastrophe', 'Q650711': 'Combat', 'Q9687': 'Accident', 'Q2620513': 'Naufrage'}
 
-def lire(url, essais=3):
+def lire(url, essais=6):
     for i in range(essais):
         try: return json.load(urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'liste-evenements/1.0', 'Accept': 'application/json, application/sparql-results+json'}), timeout=120))
         except urllib.error.URLError as e:
             if i == essais - 1: raise
-            print('  nouvel essai dans une minute :', e, file=sys.stderr); time.sleep(70)  # Wikidata accepte parfois une seule lecture par minute
+            print('  nouvel essai bientôt :', e, file=sys.stderr); time.sleep(70 * (i + 1))  # Wikidata accepte parfois une seule lecture par minute
 
 def evenements():
     q = '''SELECT ?e ?nom ?la ?lo ?d ?t ?art WHERE { VALUES ?t { %s } ?e wdt:P31 ?t; wdt:P17 wd:Q142; p:P625/psv:P625 [ wikibase:geoLatitude ?la; wikibase:geoLongitude ?lo ].

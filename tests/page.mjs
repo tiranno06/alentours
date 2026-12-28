@@ -17,7 +17,7 @@ const navigateur = await chromium.launch();
 async function ouvrir(taille, regle = {}) {
   const c = await navigateur.newContext({ serviceWorkers: 'block', acceptDownloads: true, reducedMotion: 'reduce', ...taille }), p = await c.newPage(), erreurs = []; p.setDefaultTimeout(12000);
   p.on('pageerror', e => erreurs.push(e.message));
-  if (regle.app) await p.addInitScript(() => { let oui = false; const dit = d => dispatchEvent(new CustomEvent('veille', { detail: d })); window.AppAlentours = { recu: () => { const x = window.__recu || ''; window.__recu = ''; return x; }, veilleActive: () => oui, veiller: l => { window.__lieux = l; oui = true; setTimeout(() => dit('oui'), 50); }, arreterVeille: () => { oui = false; setTimeout(() => dit('non'), 0); }, widget: l => { window.__widget = l; } }; });
+  if (regle.app) await p.addInitScript(() => { let oui = false; const dit = d => dispatchEvent(new CustomEvent('veille', { detail: d })); window.AppAlentours = { recu: () => { const x = window.__recu || ''; window.__recu = ''; return x; }, veilleActive: () => oui, veiller: l => { window.__lieux = l; oui = true; setTimeout(() => dit('oui'), 50); }, arreterVeille: () => { oui = false; setTimeout(() => dit('non'), 0); }, widget: l => { window.__widget = l; }, garder: (k, t) => { localStorage.setItem('__' + k, t); return true; }, garde: k => localStorage.getItem('__' + k) || '' }; });
   await p.route(/^https:|\/donnees\//, async r => {
     const u = decodeURIComponent(r.request().url()), json = (j, s = 200) => r.fulfill({ status: s, json: j, headers: { 'access-control-allow-origin': '*' } });
     if (u.includes('/donnees/ciel/')) return r.continue(); if (/donnees\/(population|departements|communes|evenements)/.test(u)) return r.continue(); if (u.includes('/donnees/points/')) return json(u.includes('index') ? { cases: ['47_5'] } : { pharmacie: [[47.501, 5.5, 'Pharmacie <i>']], eau: [[47.502, 5.5]] }); if (u.includes('/donnees/')) return json(MONUMENTS[u.split('/').pop().replace('.json', '')]);
@@ -28,7 +28,7 @@ async function ouvrir(taille, regle = {}) {
       if (u.includes('bil')) { const n = +u.match(/WIDTH=(\d+)/)[1], z = Float32Array.from({ length: n * n }, (_, i) => 200 + 100 * Math.sin(i / n / 20)); return r.fulfill({ body: Buffer.from(z.buffer), headers: { 'access-control-allow-origin': '*' } }); }
       return regle.sansCassini && u.includes('CASSINI') ? r.fulfill({ body: Buffer.from('R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=', 'base64'), contentType: 'image/gif', headers: { 'access-control-allow-origin': '*' } }) : r.fulfill({ body: await fs.readFile(path.join(RACINE, 'images/terre.jpg')), contentType: 'image/jpeg', headers: { 'access-control-allow-origin': '*' } });
     }
-    if (u.includes('population,surface')) return json(u.includes('lat=47') ? [{ nom: 'Alpha', code: '21001', population: 1000, surface: 1000, codeEpci: 'E1' }] : [{ nom: 'Beta', code: '67001', population: 1, surface: 500 }]);
+    if (u.includes('population,surface')) return json(u.includes('lat=47') ? [{ nom: 'Alpha', code: '21001', population: 1000, surface: 1000, codeEpci: 'E1' }] : [{ nom: 'Beta', code: '67999', population: 1, surface: 500 }]);
     if (u.includes('hubeau')) return regle.panneEau ? json({}, 500) : json({ count: 1, data: [{ code_prelevement: 'a', date_prelevement: '2026-10-20T08:00:00Z', code_parametre: '1340', resultat_numerique: 9, resultat_alphanumerique: '9', libelle_unite: 'mg/L', conformite_limites_bact_prelevement: 'C', conformite_limites_pc_prelevement: 'C' }] });
     if (u.includes('851d342f')) return json({ data: u.includes('code_parent') ? [{ code_geo: '21002', libelle_geo: 'Voisine <b>', nb_ventes_whole_maison: 20, med_prix_m2_whole_maison: 2000 }] : [{ code_geo: '21001', libelle_geo: 'Alpha', nb_ventes_whole_maison: 30, med_prix_m2_whole_maison: 1500 }] });
     if (u.includes('data.economie')) return json(u.includes('/records') ? { results: [{ an: '2025', nomsst1: 'communes de 500 à 2000 hab', fprod: 900, mprod: 950, fdette: 100, mdette: 560, tfb: 40, tmfb: 35 }] } : { results: [{ dataset_id: 'comptes-individuels-des-communes-fichier-global-2025' }] });
@@ -70,7 +70,7 @@ const ESSAIS = {
   async 'parcours complet, sur ordinateur et téléphone'() {
     for (const t of [PC, TEL]) {
       const { p, erreurs, aller, etat } = await ouvrir(t);
-      assert.ok(await dansLaPage(p)); await aller('Alpha'); await etat('3 lieux à 10 km autour de Alpha');
+      assert.ok(await dansLaPage(p)); await aller('Alpha'); await etat('3 lieux à 10 km autour d’Alpha');
       assert.match(await p.textContent('#sortie'), /Le bon jour pour sortir.*Une idée/s); assert.ok(await dansLaPage(p), 'la page dépasse');
       assert.equal(await p.evaluate(() => window.pirate), undefined);
       await p.click('#sortie [data-lieu]', { timeout: 3000 }); await p.click('.fermer'); // la carte ne recouvre pas l'idée de sortie
@@ -86,7 +86,7 @@ const ESSAIS = {
   },
   async 'balades, filtres et carnet enrichi'() {
     const { p, erreurs, aller, etat } = await ouvrir(TEL); await aller('Alpha'); await etat('3 lieux');
-    await p.click('[data-action=boucle]'); await p.click('[data-heures="2"]'); await p.waitForSelector('text=Une boucle d’environ 2 h'); assert.match(await p.textContent('#balade'), /8,2 km.*1 h 55.*m de montée/s); assert.ok(await dansLaPage(p));
+    await p.click('[data-action=boucle]'); await p.click('[data-heures="2"]'); await p.waitForSelector('text=Une boucle d’environ 2 h'); assert.match(await p.textContent('#balade'), /8,2 km.*1.h.55.*m de montée/s); assert.ok(await dansLaPage(p));
     const [t] = await Promise.all([p.waitForEvent('download'), p.click('[data-balade=gpx]')]); const gpx = await fs.readFile(await t.path(), 'utf8'); assert.match(gpx, /<trkpt lat="47\.5/);
     await p.click('[data-action=route]'); await p.fill('#route input', 'Beta'); await p.click('#route button[value=voiture]'); await p.waitForSelector('text=De Alpha à Beta'); await p.click('[data-balade=fermer]'); assert.ok(await p.isHidden('#balade'));
     await p.setInputFiles('#fichier-gpx', { name: 'x.gpx', mimeType: 'text/xml', buffer: Buffer.from('<gpx>rien</gpx>') }); await p.waitForSelector('text=ne contient pas de tracé'); await p.setInputFiles('#fichier-gpx', { name: 'x.gpx', mimeType: 'text/xml', buffer: Buffer.from(gpx) }); await p.waitForSelector('#balade h2:has-text("boucle")'); await etat('3 lieux'); await p.click('[data-balade=fermer]');
@@ -147,9 +147,9 @@ const ESSAIS = {
   },
   async 'ma commune : eau, ventes, comptes, et une source en panne'() {
     const { p, erreurs, aller } = await ouvrir(TEL, { sans3D: true }); await p.click('nav a[href="#commune"]'); await aller('Alpha');
-    await p.waitForSelector('text=Le seul contrôle respecte les limites'); await p.waitForSelector('text=Voisine <b>'); await p.waitForSelector('text=moyenne : 560'); assert.match(await p.textContent('#commune-chiffres'), /1.000 habitants, 10 km², 100 habitants/); assert.ok(await dansLaPage(p));
+    await p.waitForSelector('text=Le seul contrôle respecte les limites'); await p.waitForSelector('text=Voisine <b>'); await p.waitForSelector('text=moyenne : 560'); assert.match(await p.textContent('#commune-chiffres'), /408 habitants, 10 km², 41 habitants/); assert.ok(await dansLaPage(p));
     for (const [k, t] of [['habitants', 'Alphins et les Alphines'], ['services', 'Pharmacie <i>'], ['ecoles', 'École A'], ['secheresse', 'Aucune restriction en cours'], ['rivieres', 'rien envoyé'], ['carburants', 'Aucune station']]) { await p.click(`[data-vie=${k}] summary`); await p.waitForFunction(([k, t]) => new RegExp(t).test(document.getElementById('c-' + k).textContent), [k, t]); }
-    await p.click('[data-vie=comparer] summary'); await p.fill('.comparer input', 'Gamma'); await p.click('.comparer button'); await p.waitForSelector('td:has-text("1 000"), th:has-text("Gamma")'); assert.ok(await dansLaPage(p));
+    await p.click('[data-vie=comparer] summary'); await p.fill('.comparer input', 'Gamma'); await p.click('.comparer button'); await p.waitForSelector('td:has-text("408"), th:has-text("Gamma")'); assert.ok(await dansLaPage(p));
     await aller('Beta'); await p.waitForSelector('text=L’Alsace, la Moselle et Mayotte'); assert.match(await p.textContent('#commune-chiffres'), /1 habitant,/); assert.deepEqual(erreurs, []);
     const b = await ouvrir(PC, { sans3D: true, panneEau: true }); await b.aller('Alpha'); await b.p.click('nav a[href="#commune"]'); await b.p.waitForSelector('text=Hub’Eau ne répond pas'); await b.p.waitForSelector('text=moyenne : 560');
   },
@@ -168,6 +168,13 @@ const ESSAIS = {
     assert.ok(JSON.parse(await p.evaluate(() => window.__lieux)).some(x => x.id === 'mh:PA1' && x.la === 47.51)); await p.$eval('#veille', b => b.click()); assert.equal(await p.textContent('#veille'), 'M’avertir en marchant');
     await recu({ texte: 'Beta\nhttps://maps.app.goo.gl/x' }); await p.waitForFunction(() => /autour de Beta/.test(document.getElementById('etat').textContent)); await recu({ texte: 'geo:40.7,-74.0' }); await p.waitForSelector('text=hors de France');
     await recu({ lieu: { id: 'mh:PA1', nom: 'Test', la: 47.51, lo: 5.5, famille: 'constructor' } }); await p.waitForSelector('#fiche[open], #fiche:not([hidden])'); await p.waitForFunction(() => /Château Test/.test(document.getElementById('fiche').textContent)); assert.deepEqual(erreurs, []);
+  },
+  async 'la copie du carnet revient sur un téléphone neuf'() {
+    const { p, erreurs, aller, etat } = await ouvrir(TEL, { sans3D: true, app: true }); await aller('Alpha'); await etat('3 lieux'); await p.click('#liste >> text=Château Test'); await p.click('[data-statut=visite]');
+    await p.setInputFiles('#ajout-photo', path.join(RACINE, 'icone-512.png')); await p.waitForSelector('#photos img'); await p.waitForFunction(() => /visite/.test(localStorage.getItem('__carnet')) && /data:image/.test(localStorage.getItem('__photos')), null, { timeout: 9000 });
+    assert.doesNotMatch(await p.evaluate(() => localStorage.getItem('__carnet')), /data:image/);
+    await p.goto('about:blank'); await p.goto(SITE + 'icone.svg'); await p.evaluate(() => new Promise((ok, ko) => { const d = indexedDB.deleteDatabase('alentours'); d.onsuccess = ok; d.onerror = d.onblocked = ko; }));
+    await p.goto(SITE); await p.waitForFunction(() => document.getElementById('alerte').textContent.includes('Ton carnet est revenu : 1 lieu.')); await p.waitForSelector('#liste em.visite'); await p.click('#liste >> text=Château Test'); await p.waitForSelector('#photos img'); assert.deepEqual(erreurs, []);
   },
   async 'ville inconnue'() { const { p, aller } = await ouvrir(TEL); await aller('Zzzzz'); await p.waitForSelector('text=Aucun endroit trouvé'); },
 };

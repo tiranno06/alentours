@@ -9,8 +9,11 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
+import java.io.File;
+import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Locale;
 
 /** Ce que le site peut demander au téléphone. Appelé hors de l'écran principal. */
@@ -54,6 +57,31 @@ final class Pont {
       return null;
     }
   }
+
+  /** La copie du carnet : un petit dossier à part, emporté par la sauvegarde du téléphone (res/xml/sauvegarde.xml). */
+  @JavascriptInterface public synchronized boolean garder(String sorte, String texte) {
+    File f = copie(sorte);
+    if (f == null) return false;
+    File neuf = new File(f.getPath() + ".neuf");
+    try {
+      Files.createDirectories(f.getParentFile().toPath());
+      Files.write(neuf.toPath(), texte.getBytes(StandardCharsets.UTF_8));
+      return neuf.renameTo(f);
+    } catch (IOException e) {
+      return false;
+    }
+  }
+
+  @JavascriptInterface public synchronized String garde(String sorte) {
+    File f = copie(sorte);
+    try {
+      return f == null || !f.exists() ? "" : new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+    } catch (IOException e) {
+      return "";
+    }
+  }
+
+  private File copie(String sorte) { return "carnet".equals(sorte) || "photos".equals(sorte) ? new File(a.getFilesDir(), "carnet/" + sorte + ".json") : null; }
 
   /** Le lieu ou le texte reçu d'une autre application, une seule fois. */
   @JavascriptInterface public String recu() { return a.prendre(); }

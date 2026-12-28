@@ -12,14 +12,14 @@ MERIMEE = 'https://www.data.gouv.fr/fr/datasets/r/3a52af4a-f9da-4dcc-8110-b07774
 WIKIDATA = 'https://query.wikidata.org/sparql'
 csv.field_size_limit(10**8)
 
-def lire(url, essais=3):
+def lire(url, essais=6):
     for i in range(essais):
         try:
             d = urllib.request.Request(url, headers={'User-Agent': 'liste-monuments/1.0', 'Accept': '*/*'})
             return urllib.request.urlopen(d, timeout=120).read()
         except Exception as e:
             if i == essais - 1: raise
-            print('  nouvel essai :', e, file=sys.stderr); time.sleep(65)
+            print('  nouvel essai :', e, file=sys.stderr); time.sleep(70 * (i + 1))  # Wikidata refuse parfois plusieurs minutes de suite
 
 def wikidata():
     fiches = {}

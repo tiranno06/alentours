@@ -2,7 +2,7 @@
 import * as C from './calculs.js';
 import * as S from './sources.js';
 import { lire, JOUR } from './reseau.js';
-import { VIE, comparer } from './vie.js';
+import { VIE, comparer, avecHabitants } from './vie.js';
 
 const { esc } = C, $ = id => document.getElementById(id);
 const euros = n => Math.round(n).toLocaleString('fr-FR') + ' €', nombre = n => n.toLocaleString('fr-FR');
@@ -23,6 +23,7 @@ async function charger() {
   try { c = (await lire(S.commune(ici.la, ici.lo), { duree: 30 * JOUR })).donnees[0]; } catch { if (moi === demande) { vu = ''; vider(panne('La liste des communes', 'tout')); } return; }
   if (moi !== demande) return;
   if (!c) return vider('Aucune commune française à cet endroit.');
+  c = await avecHabitants(c); if (moi !== demande) return;
   document.dispatchEvent(new CustomEvent('commune-connue', { detail: c.nom }));
   const km2 = c.surface / 100;
   $('commune-chiffres').textContent = [c.population ? nombre(c.population) + (c.population > 1 ? ' habitants' : ' habitant') : '', km2 ? nombre(Math.round(km2 * 10) / 10) + ' km²' : '', c.population && km2 ? nombre(Math.round(c.population / km2)) + ' habitants par km²' : ''].filter(Boolean).join(', ') + '.';

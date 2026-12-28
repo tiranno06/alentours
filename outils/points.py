@@ -15,7 +15,7 @@ CLES = ['amenity', 'shop', 'tourism', 'leisure', 'waterway', 'man_made', 'histor
 TYPES = {
     ('amenity', 'drinking_water'): 'eau', ('amenity', 'toilets'): 'toilettes', ('tourism', 'picnic_site'): 'pique', ('leisure', 'picnic_table'): 'pique', ('tourism', 'viewpoint'): 'vue',
     ('waterway', 'waterfall'): 'cascade', ('man_made', 'windmill'): 'moulin', ('man_made', 'watermill'): 'moulin', ('historic', 'lavoir'): 'lavoir', ('amenity', 'lavoir'): 'lavoir', ('historic', 'wash_house'): 'lavoir',
-    ('amenity', 'pharmacy'): 'pharmacie', ('amenity', 'doctors'): 'medecin', ('amenity', 'hospital'): 'hopital', ('amenity', 'post_office'): 'poste', ('amenity', 'bank'): 'banque', ('amenity', 'atm'): 'billets',
+    ('amenity', 'pharmacy'): 'pharmacie', ('amenity', 'hospital'): 'hopital', ('amenity', 'post_office'): 'poste', ('amenity', 'bank'): 'banque', ('amenity', 'atm'): 'billets',
     ('amenity', 'marketplace'): 'marche', ('amenity', 'library'): 'bibliotheque', ('amenity', 'cinema'): 'cinema', ('shop', 'bakery'): 'boulangerie', ('shop', 'supermarket'): 'supermarche',
     ('shop', 'convenience'): 'superette', ('shop', 'farm'): 'ferme', ('amenity', 'charging_station'): 'borne', ('amenity', 'parking'): 'parking',
 }
@@ -38,6 +38,7 @@ def sorte(t):
     for k in CLES:
         s = TYPES.get((k, t.get(k)))
         if s == 'parking' and (not t.get('name') or t.get('access') in ('customers', 'permit')): continue
+        if s == 'moulin' and re.match(r'(borne|puisage)\b', t.get('name') or '', re.I): continue  # bornes d'irrigation mal rangées
         if s: return s
 
 def region(url):

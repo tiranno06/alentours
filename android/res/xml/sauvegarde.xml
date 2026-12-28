@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
-  <cloud-backup disableIfNoEncryptionCapabilities="true"><include domain="root" path="app_webview" /></cloud-backup>
-  <device-transfer><include domain="root" path="app_webview" /></device-transfer>
+  <!-- Google garde 25 Mo au plus : seule la copie du carnet part, pas les images 3D du navigateur. -->
+  <cloud-backup disableIfNoEncryptionCapabilities="true"><include domain="file" path="carnet/" /></cloud-backup>
+  <device-transfer><include domain="root" path="app_webview" /><include domain="file" path="carnet/" /></device-transfer>
 </data-extraction-rules>

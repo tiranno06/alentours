@@ -27,6 +27,18 @@ export function enKm(m) {
 }
 
 export const majuscule = s => s ? s[0].toUpperCase() + s.slice(1) : '';
+// « de » devant un nom de lieu : d’Annecy, du Mans, des Mureaux. Devant un h, « de » reste toujours lisible.
+export function de(nom) {
+  const n = String(nom || ''); if (/^Le /.test(n)) return 'du ' + n.slice(3); if (/^Les /.test(n)) return 'des ' + n.slice(4);
+  return /^([aeiouœæ]|y[^aeiou])/i.test(n.normalize('NFD')) ? 'd’' + n : 'de ' + n;
+}
+export const enHeure = (h, m) => `${h}\u00a0h${m === null ? '' : '\u00a0' + String(m).padStart(2, '0')}`; // l'espace insécable évite « 18 » en fin de ligne et « h 45 » à la suivante
+// Des fichiers officiels écrivent tout en majuscules : « ECOLE PRIMAIRE DES FINS » devient « Ecole Primaire des Fins ».
+const PETITS = /^(a|à|au|aux|d|de|des|du|en|et|l|la|le|les|lès|ou|par|pour|sous|sur)$/, SIGLES = /^(ZA|ZAC|ZI|ZC|CC|RN|RD|RCEA|BP|II|III|IV|VI|VII|VIII|IX|XI|XII|XIII|XIV|XV|XVI|EREA|SEGPA|IME|CFA|LEP|LP|EP|TP|SA|SARL|[A-Z]\d+|\d+[A-Z]*|[^AEIOUYÀÂÉÈÊËÎÏÔÛÜ]{2,4})$/;
+export function nomPropre(s) {
+  const t = String(s || '').replace(/\s+/g, ' ').trim(), cap = (t.match(/[A-ZÀ-Þ]/g) || []).length, bas = (t.match(/[a-zß-ÿ]/g) || []).length; if (cap < 4 || bas > cap * .6) return t;
+  let debut = true; return t.replace(/[\p{L}\d]+/gu, m => { const premier = debut; debut = false; if (m !== m.toUpperCase()) return m; const p = m.toLowerCase(); if (!premier && PETITS.test(p)) return p; return SIGLES.test(m) && !/^(ST|STE|RUE)$/.test(m) ? m : p[0].toUpperCase() + p.slice(1); });
+}
 const simple = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 // Le type est lu au début du nom : « 8 place du Château » n'est pas un château.
@@ -102,8 +114,15 @@ export function fusionner(liste, la, lo, km) {
     const c = cle(cx(x), cy(x));
     cases.set(c, [...(cases.get(c) || []), x]); garde.push(x);
   }
-  return garde.sort((a, b) => a.distance - b.distance);
+  // Un point de vue sans nom : gardé une seule fois par endroit, et présenté par le lieu connu le plus proche.
+  const nommes = garde.filter(x => x.nom), vues = garde.filter(x => x.famille === 'vue'), G = garde.sort((a, b) => a.distance - b.distance), pres = (T, x, m) => { let r = null, d0 = m; for (const y of T) { if (y === x || Math.abs(y.la - x.la) > .006) continue; const d = distance(x.la, x.lo, y.la, y.lo); if (d < d0) { d0 = d; r = y; } } return r; }, ote = new Set();
+  for (const x of vues) if (!x.nom) { if (pres(vues.filter(y => !ote.has(y)), x, 300)) ote.add(x); else x.voisin = pres(nommes, x, 500)?.nom || ''; }
+  return G.filter(x => !ote.has(x));
 }
+// Ce qui vaut le détour passe avant les immeubles et magasins protégés pour leur façade.
+const ORDINAIRE = /^(magasin|immeuble|maison|hotel|villa|boutique|ferme|usine|batiment|appartement|pharmacie|boulangerie|cafe|restaurant|garage|bureau|croix|monument aux morts)\b/;
+export const interet = x => (x.article ? 3 : 0) + (x.photo ? 2 : 0) + ({ chateau: 3, ruine: 3, cascade: 3, grotte: 2.5, fort: 2, pierre: 2, vue: 2, religieux: 1.5, arbre: 1, moulin: 1 }[x.famille] || 0) - (x.nom ? 0 : 2) - (x.famille !== 'chateau' && ORDINAIRE.test(simple(x.nom)) ? (x.article ? 2 : 4) : 0);
+export const parInteret = (L, km) => { const n = x => interet(x) - (x.distance || 0) / (km * 1000) * 5; return [...L].sort((a, b) => n(b) - n(a) || a.distance - b.distance); };
 
 // ── météo : on ne regarde que la journée (9 h à 18 h, heure de Paris) ──
 const horloge = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' });
@@ -127,7 +146,8 @@ export function joursMeteo(j, maintenant) {
 export function meilleurJour(J) {
   const note = d => -d.pluie * 12 - Math.max(0, d.vent - 25) - d.nuages / 5 - Math.max(0, 8 - d.temperature) * 2 - Math.max(0, d.temperature - 27) * 4;
   const b = [...J].sort((a, b) => note(b) - note(a))[0];
-  return b ? { ...b, beau: b.pluie < 2 && b.vent < 50 } : null;
+  if (!b) return null; const beau = b.pluie < 1 && b.vent < 40 && b.nuages < 70 && b.temperature >= 3 && b.temperature <= 34;
+  return { ...b, beau, correct: !beau && b.pluie < 2 && b.vent < 50 && b.temperature >= 0 && b.temperature <= 36 }; // correct : sec, mais gris, frais ou venté
 }
 
 export function ciel(d) {
@@ -222,7 +242,7 @@ export function lireAurores(j, maintenant) { // plus fort indice Kp annoncé pou
 
 // ── la vie de la commune ──
 // Points pratiques livrés avec le site (outils/points.py) : clé → [nom, famille d'usage].
-export const POINTS = { medecin: ['Médecin', 'vie'], pharmacie: ['Pharmacie', 'vie'], hopital: ['Hôpital', 'vie'], boulangerie: ['Boulangerie', 'vie'], supermarche: ['Supermarché', 'vie'], superette: ['Supérette', 'vie'], ferme: ['Vente à la ferme', 'vie'], marche: ['Marché', 'vie'], poste: ['Poste', 'vie'], banque: ['Banque', 'vie'], billets: ['Distributeur de billets', 'vie'], borne: ['Borne de recharge', 'vie'], bibliotheque: ['Bibliothèque', 'vie'], cinema: ['Cinéma', 'vie'],
+export const POINTS = { pharmacie: ['Pharmacie', 'vie'], hopital: ['Hôpital', 'vie'], boulangerie: ['Boulangerie', 'vie'], supermarche: ['Supermarché', 'vie'], superette: ['Supérette', 'vie'], ferme: ['Vente à la ferme', 'vie'], marche: ['Marché', 'vie'], poste: ['Poste', 'vie'], banque: ['Banque', 'vie'], billets: ['Distributeur de billets', 'vie'], borne: ['Borne de recharge', 'vie'], bibliotheque: ['Bibliothèque', 'vie'], cinema: ['Cinéma', 'vie'],
   eau: ['Eau potable', 'balade'], toilettes: ['Toilettes', 'balade'], pique: ['Pique-nique', 'balade'], parking: ['Parking', 'balade'], vue: ['Point de vue', 'balade'], cascade: ['Cascade', 'balade'], moulin: ['Moulin', 'balade'], lavoir: ['Lavoir', 'balade'], arbre: ['Arbre remarquable', 'balade'] };
 export function pointsAutour(J, la, lo, km) { // J : les carrés lus ; rend les points à moins de km, du plus proche au plus loin
   const L = []; for (const j of J) for (const [sorte, P] of Object.entries(j)) if (POINTS[sorte]) for (const [a, o, nom] of P) { const d = distance(la, lo, a, o); if (d <= km * 1000) L.push({ sorte, nom: nom || '', la: a, lo: o, distance: d }); }
@@ -233,7 +253,7 @@ export function lireServices(L) { // par type : combien, et le plus proche (la l
 }
 export const ESSENCES = { gazole: 'Gazole', e10: 'SP95-E10', sp95: 'SP95', sp98: 'SP98', e85: 'E85', gplc: 'GPL' };
 export function lireCarburants(j, la, lo, sorte, maintenant) { // un prix de plus de 15 jours n'est plus montré
-  return (j?.results || []).map(s => ({ prix: s[sorte + '_prix'], maj: new Date(s[sorte + '_maj']), nom: [s.adresse, s.ville].filter(Boolean).join(', '), la: s.geom?.lat, lo: s.geom?.lon })).filter(s => s.prix > 0 && Number.isFinite(s.la) && maintenant - s.maj < 15 * 864e5).map(s => ({ ...s, distance: distance(la, lo, s.la, s.lo) })).sort((a, b) => a.prix - b.prix || a.distance - b.distance);
+  return (j?.results || []).map(s => ({ prix: s[sorte + '_prix'], maj: new Date(s[sorte + '_maj']), nom: [s.adresse, s.ville].filter(Boolean).map(nomPropre).join(', '), la: s.geom?.lat, lo: s.geom?.lon })).filter(s => s.prix > 0 && Number.isFinite(s.la) && maintenant - s.maj < 15 * 864e5).map(s => ({ ...s, distance: distance(la, lo, s.la, s.lo) })).sort((a, b) => a.prix - b.prix || a.distance - b.distance);
 }
 export function lireAir(j, maintenant) { // la valeur la plus forte des prochaines 24 h
   const h = j?.hourly; if (!h?.time) return null; const I = h.time.map((t, i) => [new Date(t), i]).filter(([t]) => t >= maintenant - 36e5 && t <= +maintenant + 864e5).map(x => x[1]), max = k => { const v = I.map(i => h[k]?.[i]).filter(Number.isFinite); return v.length ? Math.max(...v) : null; }, aqi = max('european_aqi'); if (aqi === null) return null;
@@ -247,8 +267,8 @@ export function lireNiveaux(stations, obs, la, lo) { // dernier niveau de chaque
 const GRAVITES = ['vigilance', 'alerte', 'alerte_renforcee', 'crise'];
 export function lireSecheresse(Z) { // l'eau du robinet d'abord, sinon la zone la plus sévère
   const L = (Array.isArray(Z) ? Z : []).filter(z => GRAVITES.includes(z.niveauGravite)).sort((a, b) => (b.type === 'AEP') - (a.type === 'AEP') || GRAVITES.indexOf(b.niveauGravite) - GRAVITES.indexOf(a.niveauGravite)); if (!L.length) return null;
-  const chez = [[/potager/i, 'Arroser le potager'], [/pelouse|espaces verts|massifs/i, 'Arroser la pelouse et les fleurs'], [/piscines? (non collective|privée|familiale)|piscines non/i, 'Remplir la piscine'], [/lavage de véhicules.*(professionnel|station)/i, 'Laver la voiture en station'], [/lavage de véhicules.*(chez|particulier|domicile)/i, 'Laver la voiture chez soi'], [/façades|terrasses|toitures/i, 'Nettoyer façade et terrasse']];
-  return { niveau: L[0].niveauGravite, regles: chez.map(([r, nom]) => { const u = (L[0].usages || []).find(x => x.concerneParticulier && r.test(x.nom)); return u && { nom, texte: String(u.description || '').trim() }; }).filter(Boolean), arrete: L[0].arrete?.cheminFichier || '', fin: L[0].arrete?.dateFinValidite || '' };
+  const net = t => String(t || '').replace(/[’`´]/g, '’').replace(/'/g, '’').replace(/\s+/g, ' ').trim(), chez = [[/potager/i, 'Arroser le potager'], [/pelouse|espaces verts|massifs/i, 'Arroser la pelouse et les fleurs'], [/piscines? (non collective|privée|familiale)|piscines non/i, 'Remplir la piscine'], [/lavage de véhicules.*(professionnel|station)/i, 'Laver la voiture en station'], [/lavage de véhicules.*(chez|particulier|domicile)/i, 'Laver la voiture chez soi'], [/façades|terrasses|toitures/i, 'Nettoyer façade et terrasse']];
+  return { niveau: L[0].niveauGravite, regles: chez.reduce((T, [r, nom]) => { const u = (L[0].usages || []).find(x => x.concerneParticulier && r.test(x.nom)); if (!u) return T; const texte = net(u.description), deja = T.find(x => x.texte.toLowerCase() === texte.toLowerCase()); if (deja) deja.nom += ', ' + nom[0].toLowerCase() + nom.slice(1); else T.push({ nom, texte }); return T; }, []), arrete: L[0].arrete?.cheminFichier || '', fin: L[0].arrete?.dateFinValidite || '' };
 }
 export function lireElection(x) {
   if (!x) return null; const L = []; for (let i = 1; x['Libellé de liste ' + i] || x['Voix ' + i] != null; i++) { const v = x['Voix ' + i]; if (v == null) continue; L.push({ nom: x['Libellé de liste ' + i] || [x['Prénom candidat ' + i], x['Nom candidat ' + i]].filter(Boolean).join(' ') || 'Liste ' + i, voix: v, sieges: x['Sièges au CM ' + i] || 0 }); }
@@ -262,7 +282,7 @@ export function marees(j, la, lo, maintenant) { // pleines et basses mers, par i
 
 // ── balades ──
 const NATURE = { vue: 'Point de vue', cascade: 'Cascade', moulin: 'Moulin', lavoir: 'Lavoir', arbre: 'Arbre remarquable' };
-export const lieuxDePoints = L => L.filter(p => NATURE[p.sorte]).map(p => ({ id: `osm:${p.la},${p.lo}`, nom: majuscule(p.nom), famille: p.sorte, type: NATURE[p.sorte], la: p.la, lo: p.lo, source: 'OpenStreetMap' }));
+export const lieuxDePoints = L => L.filter(p => NATURE[p.sorte] && !/^(borne|puisage)\b/i.test(p.nom)).map(p => ({ id: `osm:${p.la},${p.lo}`, nom: majuscule(p.nom), famille: p.sorte, type: NATURE[p.sorte], la: p.la, lo: p.lo, source: 'OpenStreetMap' }));
 export function vers(la, lo, cap, metres) { const r = Math.PI / 180, d = metres / 6371000; return [la + d * Math.cos(cap * r) / r, lo + d * Math.sin(cap * r) / Math.cos(la * r) / r]; } // point à une distance et une direction données
 export function etapesBoucle(L, la, lo, metres, cap) { // un tour en cercle qui part d'ici ; chaque étape rejoint un beau lieu s'il y en a un tout près
   const r = metres / (2 * Math.PI) / 1.25, [ca, co] = vers(la, lo, cap, r), pris = new Set();
@@ -280,7 +300,7 @@ export function denivele(Z, seuil = 5) { // montée et descente ; les petites bo
   let haut = 0, bas = 0, ref = Z[0]; for (const z of Z) { if (z - ref >= seuil) { haut += z - ref; ref = z; } else if (ref - z >= seuil) { bas += ref - z; ref = z; } } return { montee: Math.round(haut), descente: Math.round(bas), min: Math.min(...Z), max: Math.max(...Z) };
 }
 export const dureeMarche = (metres, montee) => metres / 4500 + montee / 600; // en heures : 4,5 km/h, et une heure de plus tous les 600 m de montée
-export function enDuree(h) { const m = Math.round(h * 12) * 5; return m < 60 ? Math.max(5, m) + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''); }
+export function enDuree(h) { const m = Math.round(h * 12) * 5; return m < 60 ? Math.max(5, m) + ' min' : enHeure(Math.floor(m / 60), m % 60 || null); }
 export function versGpx(nom, T, etapes = []) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Alentours" xmlns="http://www.topografix.com/GPX/1/1">\n${etapes.map(e => `<wpt lat="${e.la.toFixed(6)}" lon="${e.lo.toFixed(6)}"><name>${esc(e.nom)}</name></wpt>`).join('\n')}\n<trk><name>${esc(nom)}</name><trkseg>\n${T.map(p => `<trkpt lat="${p[1].toFixed(6)}" lon="${p[0].toFixed(6)}"></trkpt>`).join('\n')}\n</trkseg></trk>\n</gpx>\n`;
 }
@@ -354,6 +374,6 @@ export function lirePartage(texte) {
 export const enFrance = (la, lo) => (la > 41 && la < 51.4 && lo > -5.6 && lo < 9.9) || (la > -22 && la < 18.6 && ((lo > -63.5 && lo < -51) || (lo > 44.5 && lo < 56)));
 // Lieux à signaler pendant une balade : ceux du carnet « à voir », puis les plus intéressants autour ; jamais ceux déjà visités.
 export function aSignaler(L, carnet, la, lo, km = 25, max = 1200) {
-  const R = new Map(); for (const x of [...Object.values(carnet).filter(x => x.statut === 'voir'), ...L]) { if (carnet[x.id]?.statut === 'visite' || R.has(x.id) || !(x.article || x.photo || carnet[x.id] || ['cascade', 'moulin', 'vue', 'grotte', 'chateau', 'ruine'].includes(x.famille))) continue; const d = distance(la, lo, x.la, x.lo); if (d <= km * 1000) R.set(x.id, { id: x.id, nom: x.nom || x.type, la: x.la, lo: x.lo, type: FAMILLES[x.famille]?.[0] || '', famille: x.famille, d }); }
+  const R = new Map(); for (const x of [...Object.values(carnet).filter(x => x.statut === 'avoir'), ...L]) { if (carnet[x.id]?.statut === 'visite' || R.has(x.id) || (!carnet[x.id] && (interet(x) < 1 || !x.nom)) || !(x.article || x.photo || carnet[x.id] || ['cascade', 'moulin', 'vue', 'grotte', 'chateau', 'ruine'].includes(x.famille))) continue; const d = distance(la, lo, x.la, x.lo); if (d <= km * 1000) R.set(x.id, { id: x.id, nom: x.nom || x.type, la: x.la, lo: x.lo, type: FAMILLES[x.famille]?.[0] || '', famille: x.famille, d }); }
   return [...R.values()].sort((a, b) => a.d - b.d).slice(0, max).map(({ d, ...x }) => x);
 }

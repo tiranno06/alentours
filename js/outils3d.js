@@ -3,6 +3,7 @@ import * as C from './calculs.js';
 import * as S from './sources.js';
 import * as F from './terrain.js';
 import { lire, HEURE, JOUR } from './reseau.js';
+import { FINESSES, lireReglage, garderReglage, finesseVoulue, suivreReseau } from './reglages.js';
 import { V, mesurer } from './vue.js';
 
 const { esc, enKm } = C, $ = id => document.getElementById(id), boite = $('outil'), nb = (x, d = 0) => x.toLocaleString('fr-FR', { maximumFractionDigits: d });
@@ -17,12 +18,12 @@ export function fermerOutil() { quitter(); montrer(''); }
 
 const OUTILS = { soleil: ['Soleil et ombres', 'à l’heure et au jour choisis'], marche: ['Marcher', 'au niveau de la rue'], survol: ['Survoler', 'd’un lieu à l’autre'], mesure: ['Mesurer', 'distance, surface, pente'], panorama: ['Que voit-on d’ici ?', 'les sommets visibles'], eau: ['Montée des eaux', 'et si l’eau montait'], meteo: ['Le temps qu’il fait', 'pluie, neige, nuages'], photos: ['Photos de rue', 'prises près d’ici'] };
 function menu() {
-  quitter(); let q = 'normal'; try { q = localStorage.getItem('alentours_qualite') || q; } catch { /* navigation privée */ }
+  quitter(); const q = lireReglage('qualite', 'auto');
   montrer(`<h2>Outils de la vue en relief</h2><div class="outils">${Object.entries(OUTILS).map(([k, [n, d]]) => `<button type="button" data-o="${k}">${n}<small>${d}</small></button>`).join('')}</div>
     <p class="doux">Astuce : rapproche-toi et touche un bâtiment pour lire sa fiche.</p>
-    <label>Finesse de l’image <select id="qualite">${[['eco', 'Économe'], ['normal', 'Normale'], ['max', 'La plus fine']].map(([v, n]) => `<option value="${v}"${v === q ? ' selected' : ''}>${n}</option>`).join('')}</select></label><p class="doux">« Économe » use moins de batterie et d’internet. « La plus fine » demande un téléphone récent.</p>${pied('').replace('<button type="button" data-o="menu">Tous les outils</button> ', '')}`);
+    <label>Finesse de l’image <select id="qualite">${Object.entries(FINESSES).map(([v, n]) => `<option value="${v}"${v === q ? ' selected' : ''}>${n}</option>`).join('')}</select></label><p class="doux">« Automatique » allège la vue avec les données mobiles. « Économe » use moins de batterie et d’internet. « La plus fine » demande un téléphone récent.</p>${pied('').replace('<button type="button" data-o="menu">Tous les outils</button> ', '')}`);
 }
-const heure = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')} h ${String(Math.round(m % 60)).padStart(2, '0')}`;
+const heure = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}\u00a0h\u00a0${String(Math.round(m % 60)).padStart(2, '0')}`;
 
 const FAIRE = {
   async soleil(jeton) {
@@ -115,9 +116,9 @@ boite.addEventListener('click', e => {
 boite.addEventListener('input', e => { if (e.target.id === 's-heure') { clearInterval(balayage); soleil.m = +e.target.value; eclairer(); } else if (e.target.id === 'e-niveau') niveau(); });
 boite.addEventListener('change', e => {
   if (e.target.id === 's-jour' && e.target.value) { soleil.jour = e.target.value; eclairer(); }
-  if (e.target.id === 'qualite') { try { localStorage.setItem('alentours_qualite', e.target.value); } catch { /* navigation privée */ } V.scene.qualite(e.target.value); }
+  if (e.target.id === 'qualite') { garderReglage('qualite', e.target.value); V.scene.qualite(finesseVoulue()); }
 });
-try { const q = localStorage.getItem('alentours_qualite'); if (q) V.scene?.qualite(q); } catch { /* navigation privée */ }
+suivreReseau(q => V.scene?.qualite(q));
 
 // À pied : flèches à l'écran ou au clavier.
 const TOUCHES = { ArrowUp: 'h', ArrowDown: 'b', ArrowLeft: 'g', ArrowRight: 'd', z: 'h', s: 'b', q: 'g', w: 'h', a: 'g', Z: 'h' };
