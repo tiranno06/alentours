@@ -5,9 +5,9 @@
 - Tout texte venu d'une source passe par `esc()`. Une source en panne est nommée à l'écran et ne bloque pas le reste.
 - Nouvelle source : `js/sources.js` et la ligne Content-Security-Policy d'`index.html`.
 - Wikidata refuse les navigateurs sur machine partagée et limite les lectures : ne pas l'appeler depuis le site, passer par `outils/monuments.py` et `outils/evenements.py`.
-- Avant d'envoyer : `npm test`.
+- Avant d'envoyer : `npm test`. Mise en forme du code : `npx prettier --print-width 140 --single-quote --arrow-parens avoid --write` sur les fichiers `.js`, `.mjs` et `style.css` modifiés.
 - Style choisi par le propriétaire (27/12/2026) : vraies images, fond sombre, un seul mouvement de l'espace au relief. Les dessins et formes abstraites ont été refusés.
-- `js/scene.js` : la 3D (three.js r128 dans `vendor/three`, 1 unité = 1 km). `js/vue.js` : lien entre la scène, la carte à plat (secours) et le panneau. Rester sobre : pause écran caché, après 40 s sans geste, et respect de « réduire les animations ».
+- `js/scene.js` : la 3D (three.js r128 dans `vendor/three` ; version récente essayée le 28/12/2026 et écartée : presque quatre fois plus lourde, rien de visible en plus, 1 unité = 1 km). `js/vue.js` : lien entre la scène, la carte à plat (secours) et le panneau. Rester sobre : pause écran caché, après 40 s sans geste, et respect de « réduire les animations ».
 - La photo IGN de 1950 n'existe qu'en PNG ; hors de France les photos IGN sont blanches (remplacées par un gris).
 - Géorisques : risques officiels lus par `lireRisques` (`js/sorties.js`). Fermé du 31/12/2026 au 4/01/2027 : la page dit alors que la source ne répond pas.
 - `js/sorties.js` : calculs purs (événements, randonnées, deux jours, guidage, horaires, risques). `js/guide.js` : être guidé et enregistrer sa marche (rien n'est envoyé). `js/favoris.js` : endroits gardés et zone sans réseau (réserve `alentours-zones`, lue par `sw.js`, jamais vidée toute seule). `js/album.js` : album à imprimer, film de l'année, liste envoyée par lien (`#liste=…`, tout tient dans l'adresse ; ce qui arrive est vérifié par `lireLien`). `js/refaire.js` : vieille photo en transparence sur l'appareil photo. `js/reglages.js`, `js/preferences.js`, `js/copie.js` : réglages et copie du carnet dans l'application.

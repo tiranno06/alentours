@@ -1,18 +1,22 @@
 import { lireCopie, garderCopie } from './reserve.js';
 
 const enCours = new Map();
-export const HEURE = 36e5, JOUR = 864e5;
+export const HEURE = 36e5,
+  JOUR = 864e5;
 
 async function demander(url, attente) {
   for (let essai = 0; ; essai++) {
-    const arret = new AbortController(), minuterie = setTimeout(() => arret.abort(), attente);
+    const arret = new AbortController(),
+      minuterie = setTimeout(() => arret.abort(), attente);
     try {
       const r = await fetch(url, { signal: arret.signal, credentials: 'omit' });
       if (!r.ok) throw Object.assign(new Error('réponse ' + r.status), { definitif: r.status >= 400 && r.status < 500 });
       return await r.json();
     } catch (e) {
       if (essai >= 1 || e.definitif || e.name === 'AbortError') throw e;
-    } finally { clearTimeout(minuterie); }
+    } finally {
+      clearTimeout(minuterie);
+    }
     await new Promise(r => setTimeout(r, 1000));
   }
 }
