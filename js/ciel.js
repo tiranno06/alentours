@@ -4,6 +4,8 @@ import * as S from './sources.js';
 import { lire, HEURE, JOUR } from './reseau.js';
 import * as N from './astre.js';
 import { points } from './points.js';
+import { dire } from './vue.js';
+import { lireReglage, garderReglage } from './reglages.js';
 
 const { esc } = C, $ = id => document.getElementById(id), PARTIES = ['soir', 'planetes', 'station', 'aurores', 'sombre', 'mer', 'calendrier', 'especes', 'seismes'];
 const heure = d => { const [h, m] = d.toLocaleTimeString('fr-FR', { hour: 'numeric', minute: '2-digit', timeZone: 'Europe/Paris' }).split(':'); return C.enHeure(+h, m === '00' ? null : m); };
@@ -18,10 +20,19 @@ export function montrer(endroit) {
 }
 async function lancer(k) { const moi = demande; let html; try { html = await FAIRE[k](await outils(), new Date()); } catch { html = panne(NOMS[k], k); vu = ''; } if (moi === demande) poser(k, html); }
 $('vue-ciel').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.refaire) { poser(d.refaire, '<p class="doux">Lecture…</p>'); lancer(d.refaire); }
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.avis) { if (voulu(d.avis)) { garderReglage('avis_' + d.avis, ''); programmer(d.avis); lancer(d.avis); } else { demandee = d.avis; App.demanderAvis(); } } else if (d.refaire) { poser(d.refaire, '<p class="doux">Lecture…</p>'); lancer(d.refaire); }
   else if (d.groupe !== undefined) { groupe = d.groupe; poser('especes', peindreEspeces()); } else if (b.id === 'viser-ciel') import('./viseur.js').then(v => v.ouvrir(ici));
 });
 
+// ── avis du ciel, dans l'application seulement : le téléphone prévient même quand elle est fermée ──
+const App = window.AppAlentours?.prevoir ? window.AppAlentours : null, voulu = k => lireReglage('avis_' + k) === 'oui';
+const case_ = (k, mot) => App ? `<p><button type="button" data-avis="${k}" aria-pressed="${voulu(k)}">${voulu(k) ? 'Ne plus me prévenir' : mot}</button></p>` : '';
+let prochains = [], seuil = 8, demandee = '';
+function programmer(k) {
+  if (k === 'station') App.prevoir(JSON.stringify(voulu(k) ? prochains.filter(p => p.debut - Date.now() > 12e5).slice(0, 12).map(p => ({ quand: +p.debut - 9e5, titre: `La station spatiale passe à ${heure(p.debut)}`, texte: `${p.h > 50 ? 'Très beau passage' : 'Beau passage'} : regarde ${N.cote(p.de)}, si le ciel est dégagé. Calculé pour ${ici.nom}.` })) : []));
+  else App.aurores(voulu(k) ? seuil : 0);
+}
+addEventListener('avis', e => { const k = demandee; demandee = ''; if (!k) return; if (e.detail !== 'oui') return dire('Autorise les notifications d’Alentours dans les réglages du téléphone pour être prévenu.', 8000); garderReglage('avis_' + k, 'oui'); programmer(k); lancer(k); dire(k === 'station' ? 'C’est noté : un avis environ 15 minutes avant chaque beau passage. Rouvre cet onglet chaque semaine pour calculer les suivants.' : 'C’est noté : ton téléphone regarde la prévision toutes les 6 heures environ.', 9000); });
 const NOMS = { soir: 'Le calcul du ciel', planetes: 'Le calcul du ciel', station: 'Le suivi de la station', aurores: 'La NOAA', sombre: 'La liste des communes', mer: 'Open-Meteo', calendrier: 'Le calcul du ciel', especes: 'iNaturalist', seismes: 'Le centre sismologique' };
 // La vraie photo de la lune, avec la part dans l'ombre recouverte.
 function image(L) {
@@ -50,13 +61,13 @@ const FAIRE = {
   },
   async station(A, q) {
     const T = await import('../vendor/satellite/satellite.js'), { donnees, ancienne } = await lire(S.station, { duree: 12 * HEURE }); if (ancienne && q - ancienne > 5 * JOUR) throw new Error('orbite trop vieille');
-    const P = N.passages(A, T, donnees, ici.la, ici.lo, q, 7).slice(0, 5); if (!P.length) return '<p>Aucun passage visible dans les 7 prochains jours. Ils reviennent par périodes : repasse la semaine prochaine.</p>';
-    return `<p>Un point très brillant qui traverse le ciel en silence, sans clignoter.</p><ul class="lignes">${P.map(p => `<li><b>${enJour(p.debut, { weekday: 'long', day: 'numeric' })}, ${heure(p.debut)}</b><span>${p.h > 50 ? 'Très beau passage' : p.h > 25 ? 'Beau passage' : 'Passage bas'}, pendant ${Math.max(1, Math.round((p.fin - p.debut) / 6e4))} min : ${N.cote(p.de) === N.cote(p.vers) ? 'regarde ' + N.cote(p.de) : `elle apparaît ${N.cote(p.de)} et disparaît ${N.cote(p.vers)}`}.</span></li>`).join('')}</ul><p class="source">Calculé pour ton endroit, à une minute près. La station corrige parfois sa route : les derniers jours sont moins sûrs.</p>`;
+    const tous = N.passages(A, T, donnees, ici.la, ici.lo, q, 7), P = tous.slice(0, 5); prochains = tous.filter(p => p.h > 25); if (App && voulu('station')) programmer('station'); if (!P.length) return '<p>Aucun passage visible dans les 7 prochains jours. Ils reviennent par périodes : repasse la semaine prochaine.</p>';
+    return `<p>Un point très brillant qui traverse le ciel en silence, sans clignoter.</p><ul class="lignes">${P.map(p => `<li><b>${enJour(p.debut, { weekday: 'long', day: 'numeric' })}, ${heure(p.debut)}</b><span>${p.h > 50 ? 'Très beau passage' : p.h > 25 ? 'Beau passage' : 'Passage bas'}, pendant ${Math.max(1, Math.round((p.fin - p.debut) / 6e4))} min : ${N.cote(p.de) === N.cote(p.vers) ? 'regarde ' + N.cote(p.de) : `elle apparaît ${N.cote(p.de)} et disparaît ${N.cote(p.vers)}`}.</span></li>`).join('')}</ul>${case_('station', 'Me prévenir avant les beaux passages')}<p class="source">Calculé pour ton endroit, à une minute près. La station corrige parfois sa route : les derniers jours sont moins sûrs.</p>`;
   },
   async aurores(A, q) {
     const { donnees, ancienne } = await lire(S.aurores, { duree: HEURE }); if (ancienne && q - ancienne > JOUR) throw new Error('trop vieux'); const m = C.lireAurores(donnees, q); if (!m) throw new Error('vide');
-    const il = ici.la > 48 ? 7 : 8, mot = m.kp >= il ? 'Chance réelle d’en voir' : m.kp >= il - 1 ? 'Petite chance, surtout en photo' : 'Rien à attendre';
-    return `<p class="verdict ${m.kp >= il - 1 ? '' : 'moyen'}"><b>${mot}</b><span>Activité la plus forte annoncée pour trois jours : ${m.kp.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} sur 9. À ta latitude, il faut environ ${il}.</span></p><p class="source">Il faut aussi un ciel noir et un horizon dégagé vers le nord. Source : NOAA, États-Unis.</p>`;
+    const il = ici.la > 48 ? 7 : 8; seuil = il; if (App && voulu('aurores')) programmer('aurores'); const mot = m.kp >= il ? 'Chance réelle d’en voir' : m.kp >= il - 1 ? 'Petite chance, surtout en photo' : 'Rien à attendre';
+    return `<p class="verdict ${m.kp >= il - 1 ? '' : 'moyen'}"><b>${mot}</b><span>Activité la plus forte annoncée pour trois jours : ${m.kp.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} sur 9. À ta latitude, il faut environ ${il}.</span></p>${case_('aurores', 'Me prévenir s’il y a une vraie chance')}<p class="source">Il faut aussi un ciel noir et un horizon dégagé vers le nord. Source : NOAA, États-Unis.</p>`;
   },
   async mer(A, q) { // la mer près des côtes, la neige en montagne, rien ailleurs
     const M = C.marees((await lire(S.mer(ici.la, ici.lo), { duree: 3 * HEURE })).donnees, ici.la, ici.lo, q), un = v => v.toLocaleString('fr-FR', { maximumFractionDigits: 1 });

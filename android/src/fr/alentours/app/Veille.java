@@ -7,7 +7,7 @@ import android.app.job.JobService;
 import android.content.ComponentName;
 import android.content.Context;
 
-/** Toutes les 6 heures environ, même application fermée : regarde s'il y a une nouvelle version. */
+/** Toutes les 6 heures environ, même application fermée : regarde s'il y a une nouvelle version, et une aurore possible si l'avis est demandé. */
 public final class Veille extends JobService {
   static void programmer(Context c) {
     JobScheduler s = c.getSystemService(JobScheduler.class);
@@ -16,6 +16,7 @@ public final class Veille extends JobService {
 
   @Override public boolean onStartJob(JobParameters p) {
     new Thread(() -> {
+      Rappel.regarderAurores(getApplicationContext());
       MiseAJour.regarder(getApplicationContext());
       MiseAJour.enSilence(getApplicationContext());
       jobFinished(p, false);

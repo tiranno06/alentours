@@ -29,7 +29,9 @@ public final class Vignette extends AppWidgetProvider {
 
   static synchronized void recevoir(Context c, String lieux) {
     try {
-      Files.write(fichier(c).toPath(), new JSONArray(lieux).toString().getBytes(StandardCharsets.UTF_8));
+      JSONArray l = new JSONArray(lieux);
+      Files.write(fichier(c).toPath(), l.toString().getBytes(StandardCharsets.UTF_8));
+      Log.i("Alentours", "widget : " + l.length() + " lieux");
       c.getSharedPreferences("widget", Context.MODE_PRIVATE).edit().putInt("rang", 0).apply();
       int[] n = tous(c);
       if (n.length > 0) c.sendBroadcast(new Intent(c, Vignette.class).setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, n));

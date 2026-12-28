@@ -14,6 +14,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.webkit.GeolocationPermissions;
+import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -37,7 +38,7 @@ import org.json.JSONObject;
 /** L'écran de l'application : le site Alentours en plein écran. Le contenu suit donc le site ; l'application elle-même se met à jour par MiseAJour. */
 public final class Accueil extends Activity {
   static final String SITE = "https://tiranno06.github.io/alentours/";
-  private static final int FICHIERS = 1, POSITION = 2, BALADE = 3;
+  private static final int FICHIERS = 1, POSITION = 2, BALADE = 3, MARCHE = 4, AVIS = 5, CAMERA = 6;
   private static final String LIEU = "fr.alentours.app.LIEU";
   static Accueil visible;
   private FrameLayout cadre;
@@ -48,6 +49,7 @@ public final class Accueil extends Activity {
   private AlertDialog question;
   private Pont pont;
   private String aVeiller;
+  private PermissionRequest camera;
   private final AtomicReference<String> arrive = new AtomicReference<>();
 
   @Override protected void onCreate(Bundle etat) {
@@ -243,6 +245,37 @@ public final class Accueil extends Activity {
     }
   }
 
+  // ── marche enregistrée ──
+  void marcher() {
+    if (!permis(Manifest.permission.ACCESS_FINE_LOCATION)) {
+      List<String> p = new ArrayList<>(List.of(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION));
+      if (android.os.Build.VERSION.SDK_INT >= 33) p.add(Manifest.permission.POST_NOTIFICATIONS); // la marche reste visible tout du long
+      requestPermissions(p.toArray(new String[0]), MARCHE);
+    } else commencerMarche();
+  }
+
+  private void commencerMarche() {
+    try {
+      if (!permis(Manifest.permission.ACCESS_FINE_LOCATION)) signaler("marche", "position");
+      else Marche.demarrer(this);
+    } catch (Exception e) {
+      Log.w("Alentours", "marche : " + e.getMessage());
+      signaler("marche", "echec");
+    }
+  }
+
+  // ── avis du ciel et impression ──
+  void demanderAvis() {
+    if (android.os.Build.VERSION.SDK_INT >= 33 && !permis(Manifest.permission.POST_NOTIFICATIONS)) requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, AVIS);
+    else repondreAvis();
+  }
+
+  private void repondreAvis() { signaler("avis", getSystemService(android.app.NotificationManager.class).areNotificationsEnabled() ? "oui" : "non"); }
+
+  void imprimer(String titre) {
+    getSystemService(android.print.PrintManager.class).print(titre, vue.createPrintDocumentAdapter(titre), new android.print.PrintAttributes.Builder().setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4).build());
+  }
+
   private final class Page extends WebViewClient {
     @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest d) {
       String u = d.getUrl().toString();
@@ -271,6 +304,18 @@ public final class Accueil extends Activity {
   }
 
   private final class Demandes extends WebChromeClient {
+    @Override public void onPermissionRequest(PermissionRequest d) { // l'appareil photo, pour refaire une photo ancienne ; jamais le micro
+      String o = d.getOrigin().toString();
+      if (!SITE.startsWith(o.endsWith("/") ? o : o + "/") || d.getResources().length != 1 || !PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(d.getResources()[0])) d.deny();
+      else if (permis(Manifest.permission.CAMERA)) d.grant(d.getResources());
+      else {
+        camera = d;
+        requestPermissions(new String[] {Manifest.permission.CAMERA}, CAMERA);
+      }
+    }
+
+    @Override public void onPermissionRequestCanceled(PermissionRequest d) { camera = null; }
+
     @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> suite, FileChooserParams p) {
       if (choix != null) choix.onReceiveValue(null);
       choix = suite;
@@ -304,6 +349,13 @@ public final class Accueil extends Activity {
 
   @Override public void onRequestPermissionsResult(int n, String[] noms, int[] r) {
     if (n == BALADE) partir();
+    if (n == MARCHE) commencerMarche();
+    if (n == AVIS) repondreAvis();
+    if (n == CAMERA && camera != null) {
+      if (permis(Manifest.permission.CAMERA)) camera.grant(camera.getResources());
+      else camera.deny();
+      camera = null;
+    }
     if (n != POSITION || position == null) return;
     position.invoke(origine, checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED, false);
     position = null;

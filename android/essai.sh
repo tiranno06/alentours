@@ -34,9 +34,15 @@ avis() { "$A" shell dumpsys notification --noredact | tr -d '\r' | grep -E "andr
 "$A" shell am start -W -a android.intent.action.VIEW -d "'geo:0,0?q=43.2121,2.3537(Lieu partage)'" $P > /dev/null; attendre "autour de Lieu partage|Lieu partage"; photo 1b-partage; echo "✔ lieu reçu d'une autre application"
 "$A" shell pm grant $P android.permission.ACCESS_FINE_LOCATION; "$A" shell pm grant $P android.permission.ACCESS_COARSE_LOCATION; "$A" shell pm grant $P android.permission.POST_NOTIFICATIONS
 for _ in $(seq 60); do ecran | grep -q 'text="Agrandir le panneau"' && break; sleep 1; done; toucher Plan; sleep 3; toucher "Agrandir le panneau"; sleep 3; photo 1c-panneau # le bouton est plus bas dans le panneau
+toucher "Plus d.idées"; sleep 2
+toucher "Enregistrer ma marche"; attendre "Recherche de ta position|éteindre l.écran"; "$A" logcat -d | grep -q "marche : commencée" || rate "la marche n'a pas commencé"
+"$A" shell input keyevent 26; for i in $(seq 0 9); do "$A" emu geo fix 2.3537 "43.21${i}1" | grep -v OK || true; sleep 4; done; "$A" shell input keyevent 82; "$A" shell wm dismiss-keyguard; sleep 5 # écran éteint : l'enregistrement continue
+attendre "éteindre l.écran"; photo 1e-marche; toucher "Arrêter"; attendre "Marche du"; photo 1f-marche; echo "✔ marche enregistrée écran éteint"
+toucher "Fermer"; sleep 2
 toucher "M.avertir en marchant"; attendre "Ne plus m.avertir"; photo 1c-balade; "$A" logcat -d | grep -E "balade : [0-9]+ lieux" || rate "la balade n'a pas commencé"
 for i in $(seq 20); do "$A" emu geo fix "2.35$((i % 10))0" 43.2121 | grep -v OK || true; sleep 3; "$A" logcat -d | grep -q "avis donné" && break; done; "$A" logcat -d | grep -q "avis donné" || { "$A" shell dumpsys location | grep -iE "enabled|last location|fr.alentours|fused|gps" | head -40 || true; rate "aucun avis pendant la balade"; }
 "$A" shell cmd statusbar expand-notifications; sleep 3; photo 1d-avis; avis | head -8; "$A" shell cmd statusbar collapse; sleep 1; toucher "Ne plus m.avertir"; attendre "M.avertir en marchant"; echo "✔ averti pendant une balade, puis arrêt"
+"$A" logcat -d | grep -E "widget : [0-9]+ lieux" | tail -1 || rate "le widget n'a pas reçu de lieux" # le dessin lui-même demande un lanceur : non essayé ici
 "$A" logcat -d | grep -E "FATAL EXCEPTION|ANR in $P" && rate "l'application a planté"
 publier 2; "$A" shell input keyevent 3; sleep 2; ouvrir; attendre "Nouvelle version"; photo 2-accord; toucher Continuer; sleep 2; "$A" shell appops set $P REQUEST_INSTALL_PACKAGES allow
 ouvrir; attendre "Carcassonne"; "$A" shell input keyevent 3; devenir 2; echo "✔ première mise à jour, après l'accord"

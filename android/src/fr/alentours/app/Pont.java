@@ -130,5 +130,16 @@ final class Pont {
   @JavascriptInterface public void veiller(String lieux) { a.runOnUiThread(() -> a.veiller(lieux)); }
   @JavascriptInterface public boolean veilleActive() { return Balade.active; }
   @JavascriptInterface public void arreterVeille() { a.stopService(new Intent(a, Balade.class)); }
+  // ── marche enregistrée, impression, avis du ciel ──
+  @JavascriptInterface public void commencerMarche() { a.runOnUiThread(a::marcher); }
+  @JavascriptInterface public boolean marcheActive() { return Marche.active; }
+  @JavascriptInterface public String positionsMarche() { return Marche.positions(a); }
+  @JavascriptInterface public void arreterMarche() { a.stopService(new Intent(a, Marche.class)); }
+  @JavascriptInterface public void oublierMarche() { Marche.oublier(a); }
+  @JavascriptInterface public void imprimer(String titre) { a.runOnUiThread(() -> a.imprimer(titre)); }
+  @JavascriptInterface public void prevoir(String liste) { Rappel.prevoir(a.getApplicationContext(), liste); }
+  @JavascriptInterface public void aurores(int seuil) { Rappel.aurores(a.getApplicationContext(), seuil); }
+  /** Demande une fois l'accord pour les notifications ; la réponse arrive par l'événement « avis ». */
+  @JavascriptInterface public void demanderAvis() { a.runOnUiThread(a::demanderAvis); }
   @JavascriptInterface public void widget(String lieux) { Vignette.recevoir(a.getApplicationContext(), lieux); }
 }

@@ -12,8 +12,10 @@
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+  <uses-permission android:name="android.permission.CAMERA" />
   <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>
   <uses-feature android:name="android.hardware.location" android:required="false" />
+  <uses-feature android:name="android.hardware.camera" android:required="false" />
   <application android:label="@string/nom" android:icon="@mipmap/lanceur" android:theme="@style/Theme" android:usesCleartextTraffic="false" android:dataExtractionRules="@xml/sauvegarde">
     <activity android:name=".Accueil" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale">
       <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
@@ -25,6 +27,10 @@
       <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/vignette" />
     </receiver>
+    <receiver android:name=".Rappel" android:exported="false">
+      <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+    </receiver>
+    <service android:name=".Marche" android:exported="false" android:foregroundServiceType="location" />
     <service android:name=".Balade" android:exported="false" android:foregroundServiceType="location" />
     <service android:name=".Veille" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
   </application>

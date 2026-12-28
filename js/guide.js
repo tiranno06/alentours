@@ -21,7 +21,21 @@ function partir(m) {
   return true;
 }
 export function guider(nom, T, lieux = []) { if (!partir('guide')) return; trace = T; titre = nom; fait = 0; loin = 0; dites = new Set(); etapes = lieux.filter(l => l.le !== undefined && l.nom); panneau(`<h2>${esc(nom)}</h2><p class="grand">Recherche de ta position…</p>${bouton}`); }
-export function enregistrer() { if (!partir('marche')) return; marche = { debut: Date.now(), P: [] }; panneau(`<h2>Ma marche</h2><p class="grand">Recherche de ta position…</p>${bouton}`); }
+// Dans l'application, le téléphone enregistre lui-même la marche : elle continue écran éteint et application fermée. Le site ne fait que lire ses positions.
+const App = window.AppAlentours?.commencerMarche ? window.AppAlentours : null; let lecture = null, lus = 0;
+function lireTelephone() {
+  if (mode !== 'marche' || !marche) return; const L = App.positionsMarche().split('\n').filter(Boolean), neufs = L.slice(lus); lus = L.length; let dernier = null;
+  for (const l of neufs) { const [la, lo, precision, quand] = l.trim().split(' ').map(Number); if (Number.isFinite(quand)) { dernier = { la, lo, precision, quand }; ajouterPosition(marche.P, dernier); } }
+  if (dernier) { if (V.mode === 'relief') V.scene?.vie.montrerIci(dernier.la, dernier.lo); document.dispatchEvent(new CustomEvent('ma-position', { detail: dernier })); if (marche.P.length > 1) tracer(marche.P.map(x => [x[0], x[1]])); }
+  panneau(`<h2>Ma marche</h2><p class="grand"><b>${enKm(C.longueur(marche.P))}</b><span>depuis ${duree((Date.now() - marche.debut) / 6e4)}</span></p><p class="doux">${L.length ? 'Tu peux éteindre l’écran : l’enregistrement continue.' : 'Recherche de ta position…'}</p>${bouton}`);
+}
+function suivreTelephone(debut) { mode = 'marche'; lus = 0; marche = { debut, P: [] }; clearInterval(lecture); lecture = setInterval(() => { if (!document.hidden) lireTelephone(); }, 4000); lireTelephone(); }
+if (App) {
+  addEventListener('marche', e => { if (e.detail === 'oui') { arreter(true); garderReglage('marche_debut', String(Date.now())); suivreTelephone(Date.now()); } else dire(e.detail === 'position' ? 'Sans ta position précise, impossible d’enregistrer ta marche.' : 'L’enregistrement n’a pas pu démarrer. Réessaie dans un instant.', 8000); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && lecture) lireTelephone(); });
+  setTimeout(() => { const debut = +lireReglage('marche_debut', '0'); if (App.marcheActive()) suivreTelephone(debut || Date.now()); else if (!debut) App.oublierMarche(); else if (App.positionsMarche()) { suivreTelephone(debut); arreter(true); } }, 1500); // l'application a été fermée pendant la marche
+}
+export function enregistrer() { if (App) return App.marcheActive() ? undefined : App.commencerMarche(); if (!partir('marche')) return; marche = { debut: Date.now(), P: [] }; panneau(`<h2>Ma marche</h2><p class="grand">Recherche de ta position…</p>${bouton}`); }
 const bouton = '<p class="boutons"><button type="button" data-guide="arret">Arrêter</button></p>';
 
 function recevoir(p) {
@@ -43,6 +57,7 @@ function recevoir(p) {
 }
 function sauver() { garderReglage('marche', marche ? JSON.stringify(marche) : ''); } // une coupure ne fait pas perdre le chemin
 export function arreter(silence) {
+  if (lecture) { clearInterval(lecture); lecture = null; App.arreterMarche(); lireTelephone(); garderReglage('marche_debut', ''); setTimeout(() => App.oublierMarche(), 1500); }
   if (suivi !== null) navigator.geolocation.clearWatch(suivi); suivi = null; veille?.release?.().catch(() => {}); veille = null; const m = mode; mode = ''; panneau(''); V.scene?.vie.dessinerPoints([]); document.dispatchEvent(new CustomEvent('ma-position', { detail: null }));
   if (m === 'marche' && marche) { const X = marche; marche = null; garderReglage('marche', ''); if (X.P.length > 1 && C.longueur(X.P) > 50) garder(X); else if (!silence) dire('Marche trop courte : rien n’a été gardé.', 6000); }
 }
