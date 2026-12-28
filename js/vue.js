@@ -26,6 +26,7 @@ try {
           e === 'sol'
             ? 'Le relief de l’IGN ne répond pas. Essaie le plan, ou reviens dans un instant.'
             : 'Le détail des bâtiments ne répond pas : la vue reste plus simple.',
+          8000,
         );
     },
     surLenteur: () => {
