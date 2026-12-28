@@ -40,7 +40,6 @@ toucher Compris; sleep 1; trouver "Plus d.idées"; sleep 2
 trouver "Enregistrer ma marche"; attendre "Recherche de ta position|éteindre l.écran"; "$A" logcat -d | grep -q "marche : commencée" || rate "la marche n'a pas commencé"
 "$A" shell input keyevent 26; for i in $(seq 0 9); do "$A" emu geo fix 2.3537 "43.21${i}1" | grep -v OK || true; sleep 4; done; "$A" shell input keyevent 82; "$A" shell wm dismiss-keyguard; sleep 5 # écran éteint : l'enregistrement continue
 attendre "éteindre l.écran"; photo 1e-marche; toucher "Arrêter"; attendre "Marche du"; photo 1f-marche; echo "✔ marche enregistrée écran éteint"
-trouver "Fermer"; sleep 2
 trouver "M.avertir en marchant"; attendre "Ne plus m.avertir"; photo 1c-balade; "$A" logcat -d | grep -E "balade : [0-9]+ lieux" || rate "la balade n'a pas commencé"
 for i in $(seq 20); do "$A" emu geo fix "2.35$((i % 10))0" 43.2121 | grep -v OK || true; sleep 3; "$A" logcat -d | grep -q "avis donné" && break; done; "$A" logcat -d | grep -q "avis donné" || { "$A" shell dumpsys location | grep -iE "enabled|last location|fr.alentours|fused|gps" | head -40 || true; rate "aucun avis pendant la balade"; }
 "$A" shell cmd statusbar expand-notifications; sleep 3; photo 1d-avis; avis | head -8; "$A" shell cmd statusbar collapse; sleep 1; trouver "Ne plus m.avertir"; attendre "M.avertir en marchant"; echo "✔ averti pendant une balade, puis arrêt"

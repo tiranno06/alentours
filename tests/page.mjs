@@ -978,6 +978,37 @@ const ESSAIS = {
     await b.p.waitForSelector('text=lien de liste est incomplet');
     assert.deepEqual(b.erreurs, []);
   },
+  async 'deux changements au même instant sont gardés tous les deux'() {
+    const { p, erreurs, aller, etat } = await ouvrir(TEL, { sans3D: true });
+    await aller('Alpha');
+    await etat('3 lieux');
+    await p.click('#liste >> text=Château Test');
+    await p.click('[data-statut=visite]');
+    await p.waitForSelector('#avis:not([hidden])');
+    await p.evaluate(() => {
+      // la note part pendant que les étoiles s'enregistrent encore
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (v) {
+        const r = put.call(this, v);
+        if (v.etoiles === 4 && !window.__fait) {
+          window.__fait = true;
+          document.getElementById('note').value = 'Belle tour';
+          document.getElementById('note').dispatchEvent(new Event('input'));
+          document.getElementById('fiche').close();
+        }
+        return r;
+      };
+    });
+    await p.click('[data-etoile="4"]');
+    await p.waitForSelector('#fiche:not([open])', { state: 'attached' });
+    await p.waitForTimeout(700);
+    await p.reload();
+    await etat('3 lieux');
+    await p.click('#liste >> text=Château Test');
+    assert.equal(await p.inputValue('#note'), 'Belle tour');
+    assert.equal(await p.getAttribute('[data-etoile="4"]', 'aria-pressed'), 'true');
+    assert.deepEqual(erreurs, []);
+  },
   async 'ville inconnue'() {
     const { p, aller } = await ouvrir(TEL);
     await aller('Zzzzz');

@@ -706,9 +706,14 @@ function peindreCarnet() {
     }),
   );
 }
-async function ecrire(id, change) {
-  const x = trouver(id);
-  if (!x) return false;
+// Les écritures passent l'une après l'autre : chacune part de la fiche laissée par la précédente, donc rien ne s'écrase.
+let file = Promise.resolve();
+const aSonTour = f => (file = file.then(f, f));
+function ecrire(id, change) {
+  const x = trouver(id); // tout de suite : la liste peut changer pendant l'attente
+  return x ? aSonTour(() => ranger(id, x, change)) : Promise.resolve(false);
+}
+async function ranger(id, x, change) {
   const { distance: _, le: _1, detour: _2, ...base } = x,
     avant = E.carnet[id],
     c = { ...base, statut: '', date: '', note: '', photos: [], ...avant, ...change };
@@ -758,11 +763,14 @@ async function completer(id) {
     } catch {
       /* la météo n'est qu'un confort */
     }
-  if (!Object.keys(plus).length || !E.carnet[id]) return;
-  const n = { ...E.carnet[id], ...plus };
+  if (!Object.keys(plus).length) return;
   try {
-    await R.noter(n);
-    E.carnet[id] = n;
+    await aSonTour(async () => {
+      if (!E.carnet[id]) return;
+      const n = { ...E.carnet[id], ...plus };
+      await R.noter(n);
+      E.carnet[id] = n;
+    });
     confier(E.carnet);
     if (E.ouvert === id) peindreCarnet();
     peindreBilan();
