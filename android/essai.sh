@@ -31,7 +31,7 @@ devenir() { for _ in $(seq 40); do [ "$(version)" = "$1" ] && { sleep 6; return 
 ouvrir() { for _ in 1 2 3; do "$A" shell am start -W -n $P/.Accueil > /dev/null; sleep 3; "$A" shell pidof $P > /dev/null && return 0; done; rate "l'application ne s'ouvre pas"; }
 
 "$A" install "$D/v1.apk"; ouvrir; attendre "Carcassonne"; sleep 6; photo 1-accueil; echo "✔ le site s'ouvre dans l'application"
-"$A" logcat -d | grep -E "FATAL EXCEPTION|ANR in $P" && rate "l'application a planté"
+"$A" logcat -d | grep -E "AndroidRuntime: Process: $P|ANR in $P" && rate "l'application a planté"
 avis() { "$A" shell dumpsys notification --noredact | tr -d '\r' | grep -E "android.title=|NotificationRecord.*$P"; }
 "$A" shell am start -W -a android.intent.action.VIEW -d "'geo:0,0?q=43.2121,2.3537(Lieu partage)'" $P > /dev/null; attendre "autour de Lieu partage|Lieu partage"; photo 1b-partage; echo "✔ lieu reçu d'une autre application"
 "$A" shell pm grant $P android.permission.ACCESS_FINE_LOCATION; "$A" shell pm grant $P android.permission.ACCESS_COARSE_LOCATION; "$A" shell pm grant $P android.permission.POST_NOTIFICATIONS
@@ -44,7 +44,7 @@ trouver "M.avertir en marchant"; attendre "Ne plus m.avertir"; photo 1c-balade; 
 for i in $(seq 20); do "$A" emu geo fix "2.35$((i % 10))0" 43.2121 | grep -v OK || true; sleep 3; "$A" logcat -d | grep -q "avis donné" && break; done; "$A" logcat -d | grep -q "avis donné" || { "$A" shell dumpsys location | grep -iE "enabled|last location|fr.alentours|fused|gps" | head -40 || true; rate "aucun avis pendant la balade"; }
 "$A" shell cmd statusbar expand-notifications; sleep 3; photo 1d-avis; avis | head -8; "$A" shell cmd statusbar collapse; sleep 1; trouver "Ne plus m.avertir"; attendre "M.avertir en marchant"; echo "✔ averti pendant une balade, puis arrêt"
 "$A" logcat -d | grep -E "widget : [0-9]+ lieux" | tail -1 || rate "le widget n'a pas reçu de lieux" # le dessin lui-même demande un lanceur : non essayé ici
-"$A" logcat -d | grep -E "FATAL EXCEPTION|ANR in $P" && rate "l'application a planté"
+"$A" logcat -d | grep -E "AndroidRuntime: Process: $P|ANR in $P" && rate "l'application a planté"
 publier 2; "$A" shell input keyevent 3; sleep 2; ouvrir; attendre "Nouvelle version"; photo 2-accord; toucher Continuer; sleep 2; "$A" shell appops set $P REQUEST_INSTALL_PACKAGES allow
 ouvrir; attendre "Carcassonne"; "$A" shell input keyevent 3; devenir 2; echo "✔ première mise à jour, après l'accord"
 publier 3; ouvrir; attendre "Carcassonne"; sleep 40; # Android refuse deux mises à jour silencieuses en moins de 30 secondes
